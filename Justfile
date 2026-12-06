@@ -58,7 +58,8 @@ build-fresh flavor=default_flavor tag=default_tag:
 rechunk flavor=default_flavor tag=default_tag:
     #!/usr/bin/env bash
     set -euo pipefail
-    image="{{ image(flavor) }}:{{ tag }}"
+    # localhost/: a bare name also matches a copy pulled from the registry, if this PC has one
+    image="localhost/{{ image(flavor) }}:{{ tag }}"
     old_id=$(podman images -q --no-trunc "$image")
     # drydock shows what's new in an image from these two labels
     version=$(podman run --rm --network=none "$image" sh -c '. /etc/os-release; echo "$IMAGE_VERSION"')
