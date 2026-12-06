@@ -1,0 +1,37 @@
+#!/bin/bash
+# Create the first user on the console, before the login screen starts.
+# Run by first-user.service. Does nothing if a normal user (UID 1000-59999) exists.
+set -uo pipefail
+
+if awk -F: '$3 >= 1000 && $3 < 60000 { found = 1 } END { exit !found }' /etc/passwd; then
+    exit 0
+fi
+
+clear
+echo "Welcome. No user account exists yet, so let's create one."
+echo "It gets admin rights through sudo (wheel group). Root stays locked."
+echo
+
+while true; do
+    read -rp "Username: " name
+    if [[ ! "$name" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+        echo "Use lowercase letters, digits, - or _, starting with a letter."
+        continue
+    fi
+    if getent passwd "$name" >/dev/null; then
+        echo "That name is already taken."
+        continue
+    fi
+    break
+done
+
+useradd -m -G wheel "$name"
+
+# passwd asks twice and repeats until it succeeds
+until passwd "$name"; do
+    echo "Try again."
+done
+
+echo
+echo "User $name created. Starting the login screen..."
+sleep 2

@@ -1,0 +1,13 @@
+cosign.key
+_build_*
+output
+_build-*/**
+*.img
+*.qcow2
+.vm-ssh/
+*.efinvramstate
+*.tpmstate/
+*.log
+CLAUDE.md
+PLAN.md
+plan.md
