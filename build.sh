@@ -12,6 +12,16 @@ set -a
 source /ctx/settings.env
 set +a
 
+# Header file for curl calls to the GitHub API (curl -H "@$GITHUB_AUTH"): the token if the build
+# got one (GitHub Actions), otherwise empty, for anonymous requests. Written without the token
+# in the command line, so set -x doesn't print it. /tmp is a tmpfs and never reaches the image.
+export GITHUB_AUTH=/tmp/github-auth.header
+if [[ -r /run/secrets/github_token ]]; then
+    { printf 'Authorization: Bearer '; cat /run/secrets/github_token; echo; } > "$GITHUB_AUTH"
+else
+    : > "$GITHUB_AUTH"
+fi
+
 # Copy system_files/ from the repo into the image root
 cp -avf /ctx/system_files/. /
 

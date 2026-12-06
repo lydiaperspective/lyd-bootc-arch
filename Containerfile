@@ -28,8 +28,11 @@ COPY --from=bootc-builder /output /
 # The flavor's name, for the scripts (the image's name in os-release)
 ARG FLAVOR
 
+# github_token is optional: the GitHub Actions build passes its token so the GitHub API calls in
+# the scripts don't hit the limit for anonymous requests. A secret never ends up in the image.
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
+    --mount=type=secret,id=github_token \
     /ctx/build.sh
 
 LABEL containers.bootc 1

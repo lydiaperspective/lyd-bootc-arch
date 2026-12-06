@@ -7,7 +7,7 @@ set -ouex pipefail
 install_extension() {
     local repo=$1 asset=$2
     local url uuid
-    url=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" \
+    url=$(curl -fsSL -H "@$GITHUB_AUTH" "https://api.github.com/repos/$repo/releases/latest" \
         | jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .browser_download_url')
     curl -fsSL -o /tmp/extension.zip "$url"
     uuid=$(unzip -p /tmp/extension.zip metadata.json | jq -r .uuid)

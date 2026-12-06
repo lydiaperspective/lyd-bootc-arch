@@ -80,6 +80,10 @@ jobs:
       # This actually builds the container image
       - name: Build Image
         id: build-image
+        env:
+          # For the GitHub API calls in the build (latest releases): anonymous ones share a
+          # small limit per IP with everyone else on the runner's address
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           sudo -E $(command -v just) build \
             ${{ matrix.flavor }} \

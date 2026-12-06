@@ -2,7 +2,7 @@
 set -ouex pipefail
 
 # Mindustry from its official GitHub release (latest Mindustry.jar), run with system Java
-URL=$(curl -fsSL https://api.github.com/repos/Anuken/Mindustry/releases/latest \
+URL=$(curl -fsSL -H "@$GITHUB_AUTH" https://api.github.com/repos/Anuken/Mindustry/releases/latest \
     | jq -r '.assets[] | select(.name == "Mindustry.jar") | .browser_download_url')
 
 curl -fsSL -o /tmp/Mindustry.jar "$URL"

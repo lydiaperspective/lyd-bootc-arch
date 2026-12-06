@@ -3,7 +3,7 @@ set -ouex pipefail
 
 # PCSX2 from its official AppImage (latest GitHub release), not in the Arch repos.
 # Extracted into /usr/lib so it runs without FUSE.
-URL=$(curl -fsSL https://api.github.com/repos/PCSX2/pcsx2/releases/latest \
+URL=$(curl -fsSL -H "@$GITHUB_AUTH" https://api.github.com/repos/PCSX2/pcsx2/releases/latest \
     | jq -r '.assets[] | select(.name | test("linux-appimage-x64-Qt\\.AppImage$")) | .browser_download_url')
 
 cd /tmp

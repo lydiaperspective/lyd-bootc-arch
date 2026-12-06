@@ -40,7 +40,12 @@ build flavor=default_flavor tag=default_tag:
     label description "{{ image_desc }}"
     label title "{{ image(flavor) }}"
     label vendor "{{ replace_regex(github_repo, '/.*', '') }}"
-    podman build "${labels[@]}" --build-arg "FLAVOR={{ flavor }}" --pull=newer \
+    # GitHub Actions sets GITHUB_TOKEN: the build uses it for the GitHub API (see build.sh)
+    secrets=()
+    if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+        secrets=(--secret id=github_token,env=GITHUB_TOKEN)
+    fi
+    podman build "${labels[@]}" "${secrets[@]}" --build-arg "FLAVOR={{ flavor }}" --pull=newer \
         --tag "{{ image(flavor) }}:{{ tag }}" --file Containerfile .
 
 # Build without the cache, to get the newest packages and apps
