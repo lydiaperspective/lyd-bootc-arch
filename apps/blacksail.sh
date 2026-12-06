@@ -25,6 +25,3 @@ pacman -U --noconfirm ./*.pkg.tar.zst
 cd /
 rm /etc/sudoers.d/90-builder
 userdel -r builder
-
-# Load ntsync at boot: Wine and Proton use /dev/ntsync for faster Windows sync primitives
-echo ntsync > /usr/lib/modules-load.d/ntsync.conf
