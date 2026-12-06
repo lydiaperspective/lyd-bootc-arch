@@ -185,6 +185,8 @@ generate-build-tags image=image(default_flavor) tag=default_tag:
 tag-images image=image(default_flavor) tag=default_tag tags="":
     #!/usr/bin/env bash
     set -euo pipefail
+    # Before untagging: with no new tags the image would be left without any
+    [[ "{{ tags }}" == *[![:space:]]* ]] || { echo "tag-images: no tags given" >&2; exit 1; }
     id=$(podman inspect --format '{{{{.Id}}' "{{ image }}:{{ tag }}")
     podman untag "$id"
     for tag in {{ tags }}; do
