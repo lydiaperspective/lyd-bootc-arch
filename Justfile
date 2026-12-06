@@ -34,7 +34,7 @@ build flavor=default_flavor tag=default_tag:
         label documentation "https://raw.githubusercontent.com/$repo/$sha/README.md"
         label source "https://github.com/$repo/blob/$sha/Containerfile"
         label url "https://github.com/$repo/tree/$sha"
-        label version "{{ default_tag }}.$(date +%Y%m%d)-$sha"
+        label version "{{ tag }}.$(date +%Y%m%d)-$sha"
     fi
     label created "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     label description "{{ image_desc }}"
@@ -74,8 +74,10 @@ rechunk flavor=default_flavor tag=default_tag:
     # Remove the image from before rechunking, now untagged. Only that one: a prune would
     # also remove the cached bootc-builder stage, and the next build would compile bootc again.
     # Skipped if chunkah produced the exact same image (rechunking an already rechunked one).
+    # Only cleanup, so it never fails the recipe: if the old image still has another tag or a
+    # container, it stays, and a later push still runs.
     if [[ "$(podman images -q --no-trunc "$image")" != "$old_id" ]]; then
-        podman rmi "$old_id"
+        podman rmi "$old_id" 2>/dev/null || echo "Kept the image from before rechunking ($old_id): still in use"
     fi
 
 # Push the built image to the local registry, as latest and today's date
