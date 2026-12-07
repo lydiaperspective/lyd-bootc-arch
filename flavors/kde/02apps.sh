@@ -33,7 +33,7 @@ pacman -S --noconfirm \
 bash /ctx/apps/stresser.sh
 bash /ctx/apps/blacksail.sh
 bash /ctx/apps/cryoshade.sh
-bash /ctx/apps/drydock.sh
+#bash /ctx/apps/drydock.sh
 
 # Other apps
 bash /ctx/apps/pcsx2.sh

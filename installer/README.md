@@ -41,7 +41,8 @@ and password on the console.
 ## The systems it offers
 
 `build.sh` writes the image list (`/etc/installer.conf`) from the repo: every folder in
-`flavors/` except `template`, each one twice:
+`flavors/` except `template`, from these places (only GitHub when `REGISTRY` is the same ghcr.io
+owner, as it is by default here):
 
 - **home registry**: `<REGISTRY>/<IMAGE_NAME>-<flavor>:latest`, where `just push` pushes
 - **GitHub**: `ghcr.io/<owner of GITHUB_REPO>/<IMAGE_NAME>-<flavor>:latest`, where the GitHub

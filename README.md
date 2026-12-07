@@ -23,7 +23,7 @@ Still experimental.
 4. **Config files**: `system_files/` mirrors the filesystem root and is copied into the image.
 5. **My own apps** in `apps/` (Stresser, blacksail, Cryo Shade, drydock) are built from their
    GitHub repos. Keep or drop them in your flavor's `02apps.sh`. drydock, the update app, only
-   works with my setup: it reads my local registry and my build server. Leave it out.
+   works with the upstream author's registry and build server, so it's left out.
 
 ## Layout
 
@@ -49,7 +49,7 @@ just run-vm           # boot it with systemd-vmspawn (UEFI), or: just qcow2 for 
 just ssh              # root shell in the running VM
 ```
 
-Images are named `<IMAGE_NAME>-<flavor>`, for example `bootc-arch-kde`.
+Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
 
 ## Install
 
@@ -65,13 +65,14 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `bootc-arch-kde`.
   That user can use `sudo` (wheel); root stays locked.
 
 `.github/workflows/build.yml` builds every flavor daily (the list is in its `matrix`), pushes them
-to ghcr.io and signs them with cosign. `cosign.pub` is the public key:
+to ghcr.io and, once a signing key is set up (below), signs them with cosign. `cosign.pub` is the
+public key:
 
 ```shell
-cosign verify --key cosign.pub ghcr.io/sleepyoh/bootc-arch-kde:latest
+cosign verify --key cosign.pub ghcr.io/lydiaperspective/lyd-bootc-arch-kde:latest
 ```
 
-In a fork, run `cosign generate-key-pair` (no password), commit your `cosign.pub` and put the
+To set up signing, run `cosign generate-key-pair` (no password), commit your `cosign.pub` and put the
 private key in the `SIGNING_SECRET` repository secret.
 
 ## Credits
