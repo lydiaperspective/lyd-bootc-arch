@@ -4,6 +4,7 @@ set -ouex pipefail
 # CLI tools
 pacman -S --noconfirm \
     flatpak \
+    tailscale \
     fastfetch \
     toolbox \
     just \

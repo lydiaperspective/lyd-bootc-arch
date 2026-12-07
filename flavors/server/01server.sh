@@ -2,7 +2,7 @@
 set -ouex pipefail
 
 # Headless server: no desktop. Managed over SSH and Cockpit (https://<address>:9090).
-# podman itself comes from base/. cockpit-packagekit is left out: packages can't be updated on
+# podman and tailscale come from base/. cockpit-packagekit is left out: packages can't be updated on
 # a running image.
 pacman -S --noconfirm \
     cockpit \
@@ -11,7 +11,6 @@ pacman -S --noconfirm \
     cockpit-podman \
     cockpit-storaged \
     firewalld \
-    tailscale \
     podman-compose
 
 # Virtual machines, for cockpit-machines
@@ -33,6 +32,5 @@ systemctl enable \
     sshd.service \
     cockpit.socket \
     firewalld.service \
-    tailscaled.service \
     libvirtd.socket \
     podman-restart.service
