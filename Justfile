@@ -153,7 +153,7 @@ _install image tag img:
         -v /var/lib/containers:/var/lib/containers -v /dev:/dev \
         -v "$(dirname "$(realpath "{{ img }}")"):/data" \
         "localhost/{{ image }}:{{ tag }}" \
-        bootc install to-disk --composefs-backend --bootloader systemd --filesystem ext4 --wipe \
+        bootc install to-disk --composefs-backend --bootloader systemd --filesystem btrfs --wipe \
         --via-loopback "/data/$(basename "{{ img }}")" \
         --target-imgref "{{ registry }}/{{ image }}:latest"
 

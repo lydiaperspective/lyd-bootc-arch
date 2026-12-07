@@ -169,8 +169,8 @@ if [[ -n "$pass" ]]; then
     kargs=(--karg "rd.luks.name=$luks_uuid=root")
 fi
 unset pass
-# ext4 with fs-verity, which composefs uses
-mkfs.ext4 -qF -L root -O verity "$root_dev"
+# btrfs: has fs-verity, which composefs uses, and snapshots for /var/home
+mkfs.btrfs -qf -L root "$root_dev"
 
 mount "$root_dev" /mnt
 mkdir -p /mnt/boot/efi

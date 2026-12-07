@@ -1,0 +1,12 @@
+[Unit]
+Description=Set up and snapshot /var/home
+Documentation=file:///usr/libexec/home-snapshots
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=first-user.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/home-snapshots
+
+[Install]
+WantedBy=multi-user.target
