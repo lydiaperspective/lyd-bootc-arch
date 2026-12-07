@@ -49,7 +49,11 @@ ghcr=${ghcr,,}
             *) title=${flavor^} ;;
         esac
         image="$IMAGE_NAME-$flavor"
-        printf '    %q\n' "$title (home registry)|$REGISTRY/$image:latest" "$title (GitHub)|$ghcr/$image:latest"
+        # The home registry is only listed when it isn't ghcr.io itself
+        if [[ "${REGISTRY,,}" != "$ghcr" ]]; then
+            printf '    %q\n' "$title (home registry)|$REGISTRY/$image:latest"
+        fi
+        printf '    %q\n' "$title (GitHub)|$ghcr/$image:latest"
     done
     echo ')'
 } > "$etc/installer.conf"
