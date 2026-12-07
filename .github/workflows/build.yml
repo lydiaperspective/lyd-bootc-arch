@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false # one flavor failing doesn't cancel the others
       matrix:
-        flavor: [kde, gnome]
+        flavor: [kde]
 
     permissions:
       contents: read
