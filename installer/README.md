@@ -1,0 +1,87 @@
+# Installer ISO
+
+A USB stick that installs the image. It boots straight into a small text installer that asks
+four things: which system (each flavor, from the home registry or from GitHub), which disk,
+whether to encrypt it, and the computer's name. Then it downloads the image and installs it.
+
+```shell
+just installer::iso       # build installer/output/<IMAGE_NAME>-installer-<date>-x86_64.iso
+just installer::vm        # try it in a VM, with an empty 64G disk to install to
+just installer::vm-disk   # then boot the installed disk
+just installer::vm-clean  # remove the test disk, for a fresh install
+```
+
+Run them from the repo root (inside `installer/`, `just` finds this folder's justfile on its own
+and doesn't know the `installer::` prefix: there it's just `just iso`).
+
+Write the ISO to a USB stick (`dd if=<iso> of=/dev/sdX bs=4M oflag=direct status=progress`, or
+any image writer) and boot it. UEFI only, Secure Boot off (the installed system's systemd-boot
+is unsigned too). It needs a network connection while installing: wired works by itself, and the
+installer opens `nmtui` for Wi-Fi when there's no connection.
+
+The installer doesn't ask for a user, language, keyboard or timezone. The image already has
+those settings from `settings.env`, and on the first boot `first-user.service` asks for a username
+and password on the console.
+
+## How it works
+
+- **The installer** is one bash script, `profile/airootfs/usr/local/bin/installer`. It
+  partitions the disk (a 2 GiB EFI partition and an ext4 root, the same layout as
+  `bootc install to-disk`), optionally puts LUKS2 under the root, downloads the image onto the
+  target disk, and runs `bootc install to-filesystem --composefs-backend --bootloader systemd` from
+  inside the image, like `just disk-image` does. Then it writes the hostname into the new system's
+  `/etc`.
+- **The live system** is a small Arch Linux built with [archiso](https://wiki.archlinux.org/title/Archiso)
+  (`profile/`). tty1 logs in root and starts the installer. When it ends, a shell is left
+  (`installer` starts it again). Ctrl+Alt+F2 is a second root shell, and the log is
+  `/var/log/installer.log`.
+- **`build.sh`** runs in a privileged Arch container (mkarchiso needs root and loop devices). It
+  fills in the profile from `settings.env`, writes the installer's image list and runs mkarchiso.
+
+## The systems it offers
+
+`build.sh` writes the image list (`/etc/installer.conf`) from the repo: every folder in
+`flavors/` except `template`, each one twice:
+
+- **home registry**: `<REGISTRY>/<IMAGE_NAME>-<flavor>:latest`, where `just push` pushes
+- **GitHub**: `ghcr.io/<owner of GITHUB_REPO>/<IMAGE_NAME>-<flavor>:latest`, where the GitHub
+  Actions build pushes
+
+The installed system updates (`bootc upgrade`) from the one picked. A new flavor shows up by
+itself on the next ISO build; give it a nicer name in `build.sh` (`kde` is shown as "KDE Plasma").
+
+The list comes from the folders, not from what's pushed. So right after you pick a system, the
+installer looks it up in its registry (`skopeo inspect`) and asks again if it isn't there or can't
+be reached, before anything is erased. A new flavor needs `just push <flavor>` (or a server timer)
+for the home registry, and an entry in the workflow's `matrix` for GitHub. skopeo, not podman:
+podman's store isn't usable until the target disk is mounted.
+
+## Encryption
+
+A passphrase only (LUKS2), typed at every boot. The initramfs unlocks it as `/dev/mapper/root`
+through `rd.luks.name=<uuid>=root` on the kernel command line. The installer passes that to bootc
+as `--karg` and checks every boot entry has it (older bootc ignored `--karg` on composefs).
+
+The image's initramfs is built in the image, so the keyboard layout at the unlock prompt is the
+image's `CONSOLE_KEYMAP`. The live system uses the same layout, so the passphrase is typed the same
+way both times. No TPM unlock: the initramfs has no TPM support, and with Secure Boot off a TPM
+could be made to unlock the disk for anyone who boots their own system.
+
+## Rules that are easy to break
+
+- **The image goes to the target disk, not RAM.** The live system runs from RAM, and the image is
+  ~11 GB. The installer mounts the new root first and keeps podman's store and `/var/tmp` there
+  (`/mnt/.installer`, removed at the end). That's why it needs disks of 40 GiB or more: for a
+  while the downloaded image and the installed one are both on the disk.
+- **The store is bind-mounted onto `/var/lib/containers`, not set with `podman --root` or a
+  storage.conf.** bootc reads the image from the live system's `/var/lib/containers/storage`
+  itself (through `/proc/1/root`), and also runs podman there to look it up. Anywhere else, or on
+  the RAM-backed root, bootc fails with "'overlay' is not supported over overlayfs".
+- **`--skip-finalize`.** bootc's last step remounts the target read-only, which fails ("mount point
+  is busy") because the container bootc runs in is stored on the target, and the installer still
+  writes to it afterwards. Instead the installer trims and unmounts at the end, which does the same.
+  On an encrypted disk the trim fails (LUKS doesn't pass discards through by default); that's
+  ignored.
+- **ext4 with `-O verity`**: composefs uses fs-verity.
+- **The hostname goes in the deployment's own `/etc`** (`/mnt/state/deploy/<id>/etc`), the one
+  the system boots with. `/mnt/etc` is never used.

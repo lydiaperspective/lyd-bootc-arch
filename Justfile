@@ -17,6 +17,10 @@ export SUDO_ASKPASS := env("SSH_ASKPASS", "")
 # Each flavor's image is <name>-<flavor>, e.g. bootc-arch-kde
 image(flavor) := image_name + "-" + flavor
 
+# The installer ISO: just installer::iso (installer/justfile). Optional (mod?), so this
+# Justfile still works in a copy of the repo without the installer/ folder
+mod? installer
+
 [private]
 default:
     @just --list --unsorted

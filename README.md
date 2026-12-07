@@ -53,6 +53,9 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `bootc-arch-kde`.
 
 ## Install
 
+- **From a USB stick**: `just installer::iso` builds an installer ISO that boots into a small text
+  installer: pick the flavor, the disk and whether to encrypt it, and it installs the image. Your
+  user is created on the first boot. See [installer/README.md](installer/README.md).
 - **Updates**: installed systems track `<REGISTRY>/<IMAGE_NAME>-<flavor>:latest`. Build, then
   `just rechunk` (splits the image into small layers, so updates download less) and `just push`.
 - **On a disk**: `just install-image <file> <disk size in bytes> [flavor]` writes an image of the

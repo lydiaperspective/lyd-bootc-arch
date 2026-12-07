@@ -1,0 +1,57 @@
+# The installer ISO (just module, loaded by "mod installer" in the main Justfile):
+#   just installer::iso       build output/<name>-installer-<date>-x86_64.iso
+#   just installer::vm        boot it in a VM with an empty 64G disk, and install
+#   just installer::vm-disk   boot the installed disk
+
+ovmf := "/usr/share/edk2/x64"
+here := source_directory()
+out := here / "output"
+
+[private]
+default:
+    @just --justfile "{{ justfile() }}" --list
+
+# Build the installer ISO (sudo: mkarchiso needs root and loop devices)
+iso:
+    mkdir -p "{{ out }}"
+    sudo podman run --rm --privileged --network host --pull=newer \
+        -v "{{ here }}/..:/src:ro" -v "{{ out }}:/out" \
+        -e HOST_UID="$(id -u)" quay.io/archlinux/archlinux:latest bash /src/installer/build.sh
+
+# Boot the newest ISO in a VM, with output/target.img as the disk to install to
+vm ram="8G": _target
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ here }}"
+    iso=$(ls -t output/*.iso | head -1)
+    echo "Booting $iso"
+    qemu-system-x86_64 {{ _qemu }} -m {{ ram }} \
+        -drive file="$iso",media=cdrom,if=none,id=cd,readonly=on -device ide-cd,drive=cd,bootindex=0
+
+# Boot the installed disk (output/target.img) on its own
+vm-disk ram="8G": _target
+    cd "{{ here }}" && qemu-system-x86_64 {{ _qemu }} -m {{ ram }}
+
+# Remove the test disk and its firmware settings, for a fresh install
+vm-clean:
+    cd "{{ here }}" && rm -f output/target.img output/target-vars.fd
+
+# The test disk: 64G, sparse (the installer only offers disks of 40 GiB or more). Its UEFI variables
+# (boot entries) are kept next to it, like a real machine's.
+[private]
+_target:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{ here }}"
+    mkdir -p output
+    [[ -f output/target.img ]] || truncate -s 64G output/target.img
+    [[ -f output/target-vars.fd ]] || cp {{ ovmf }}/OVMF_VARS.4m.fd output/target-vars.fd
+
+# UEFI without Secure Boot (systemd-boot is unsigned), virtio disk and GPU, user-mode network
+# (reaches the LAN registry through the host), QMP socket for screenshots: output/qmp.sock
+_qemu := "-enable-kvm -machine q35 -cpu host -smp 4 \
+    -drive if=pflash,format=raw,readonly=on,file=" + ovmf + "/OVMF_CODE.4m.fd \
+    -drive if=pflash,format=raw,file=output/target-vars.fd \
+    -drive file=output/target.img,format=raw,if=none,id=disk -device virtio-blk-pci,drive=disk,bootindex=1 \
+    -nic user,model=virtio-net-pci -device virtio-vga,xres=1280,yres=800 -device qemu-xhci -device usb-tablet -display gtk \
+    -serial file:output/serial.log -qmp unix:output/qmp.sock,server,nowait"

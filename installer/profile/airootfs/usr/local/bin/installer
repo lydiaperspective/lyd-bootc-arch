@@ -1,0 +1,234 @@
+#!/bin/bash
+# The installer: asks which system, which disk, whether to encrypt it and the computer's name,
+# then installs the image with bootc. Its settings and image list are in /etc/installer.conf
+# (written by build.sh). The user is created on the first boot by the image's first-user.service;
+# language, keyboard and timezone come with the image.
+set -euo pipefail
+shopt -s nullglob
+
+# shellcheck source=/dev/null
+source /etc/installer.conf
+log=/var/log/installer.log
+min_size=$((40 * 1024 ** 3)) # the image is ~11 GB, and during the install it's on the disk twice
+min_text="40 GiB"
+# Linux root (x86-64): systemd finds the root partition by this type
+root_type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709
+# The downloaded image goes to the target disk: the live system runs from RAM
+scratch=/mnt/.installer
+
+exec > >(tee -a "$log") 2>&1
+
+die() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+step() {
+    printf '\n==> %s\n' "$*"
+}
+
+# Undo mounts and encryption, so a failed install can simply be started again
+cleanup() {
+    for dir in /var/lib/containers /var/tmp; do
+        if mountpoint -q "$dir"; then umount "$dir" || true; fi
+    done
+    # podman's run state for the store that's going away
+    rm -rf --one-file-system /run/containers/storage
+    if mountpoint -q /mnt; then umount -R /mnt || true; fi
+    if [[ -e /dev/mapper/root ]]; then cryptsetup close root || true; fi
+}
+
+on_exit() {
+    local status=$?
+    cleanup
+    if ((status != 0)); then
+        printf '\nThe install stopped. Log: %s\nType "installer" to start again.\n' "$log"
+    fi
+}
+trap on_exit EXIT
+
+printf '\n%s installer\n\n' "$IMAGE_NAME"
+
+# --- Checks ---
+[[ -d /sys/firmware/efi ]] ||
+    die "This computer didn't start in UEFI mode. Turn on UEFI, and turn off Secure Boot, in its firmware settings."
+until nm-online -q -t 30; do
+    echo "No network connection. For Wi-Fi, pick a network in nmtui, then quit it."
+    read -rp "Press Enter to open nmtui (Ctrl+C stops the installer) " _
+    nmtui
+done
+
+# --- Questions ---
+names=()
+for entry in "${IMAGES[@]}"; do names+=("${entry%%|*}"); done
+PS3="> "
+# The list is made from flavors/, not from what's pushed: check the image is there before
+# anything is erased. skopeo, not podman: podman's store isn't usable before the target disk is
+while true; do
+    echo "Which system?"
+    name=""
+    select name in "${names[@]}"; do
+        [[ -n "$name" ]] && break
+    done
+    [[ -n "${name:-}" ]] || exit 1
+    image=${IMAGES[REPLY - 1]#*|}
+    echo "Looking for $image ..."
+    if error=$(timeout 60 skopeo inspect --raw "docker://$image" 2>&1 >/dev/null); then
+        break
+    fi
+    printf '\nCould not find it. Is it pushed there, and can this computer reach it?\n%s\n\n' \
+        "$(tail -1 <<<"$error")"
+done
+
+# Every disk big enough, except the USB stick this installer runs from
+boot_dev=$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)
+boot_disk=""
+if [[ -n "$boot_dev" ]]; then
+    parent=$(lsblk -no PKNAME "$boot_dev" | head -1)
+    boot_disk=/dev/${parent:-$(basename "$boot_dev")}
+fi
+disks=()
+labels=()
+while read -r dev size type; do
+    [[ "$type" == disk && "$dev" != /dev/zram* && "$dev" != "$boot_disk" ]] || continue
+    ((size >= min_size)) || continue
+    disks+=("$dev")
+    labels+=("$(lsblk -dno NAME,SIZE,MODEL "$dev" | tr -s ' ')")
+done < <(lsblk -dpnbo NAME,SIZE,TYPE)
+((${#disks[@]})) || die "No disk of at least $min_text found."
+printf '\nInstall to which disk? EVERYTHING ON IT IS ERASED.\n(Disks under %s are not shown.)\n' "$min_text"
+select label in "${labels[@]}"; do
+    [[ -n "$label" ]] && break
+done
+[[ -n "${label:-}" ]] || exit 1
+disk=${disks[REPLY - 1]}
+
+echo
+pass=""
+read -rp "Encrypt the disk? You'll type a passphrase at every start. [y/N] " answer
+if [[ "$answer" == [yY]* ]]; then
+    echo "The keyboard layout is $(sed -n 's/^KEYMAP=//p' /etc/vconsole.conf), the same as when you unlock the disk."
+    while true; do
+        read -rsp "Passphrase: " pass
+        echo
+        read -rsp "Again: " pass2
+        echo
+        [[ -n "$pass" && "$pass" == "$pass2" ]] && break
+        echo "Empty, or not the same twice. Try again."
+    done
+    unset pass2
+fi
+
+echo
+while true; do
+    read -rp "Computer name [$IMAGE_NAME]: " host
+    host=${host:-$IMAGE_NAME}
+    [[ "$host" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] && break
+    echo "Use only a-z, 0-9 and -, up to 63 characters."
+done
+
+printf '\nSystem:     %s\n            %s\nDisk:       %s\nEncrypted:  %s\nName:       %s\n\n' \
+    "$name" "$image" "$label" "$([[ -n "$pass" ]] && echo yes || echo no)" "$host"
+read -rp "Type the disk's name (${disk#/dev/}) to erase it and install; anything else stops: " answer
+if [[ "$answer" != "${disk#/dev/}" ]]; then
+    echo "Stopped. Nothing was changed."
+    exit 0
+fi
+
+# --- Install ---
+step "Partitioning $disk"
+cleanup
+for part in $(lsblk -lnpo NAME "$disk" | tail -n +2); do
+    swapoff "$part" 2>/dev/null || true
+    umount "$part" 2>/dev/null || true
+done
+wipefs -aq "$disk"
+# EFI system partition and root, the same layout as bootc install to-disk
+sfdisk -q --wipe always --wipe-partitions always "$disk" <<EOF
+label: gpt
+size=2GiB, type=uefi, name=EFI-SYSTEM
+type=$root_type, name=root
+EOF
+udevadm settle
+mapfile -t parts < <(lsblk -lnpo NAME "$disk" | tail -n +2)
+esp=${parts[0]:-}
+root_part=${parts[1]:-}
+[[ -b "$esp" && -b "$root_part" ]] || die "The new partitions on $disk didn't appear."
+
+step "Formatting"
+mkfs.fat -F32 -n EFI-SYSTEM "$esp" >/dev/null
+root_dev=$root_part
+kargs=()
+if [[ -n "$pass" ]]; then
+    # The passphrase goes on stdin, never on a command line
+    printf '%s' "$pass" | cryptsetup luksFormat --batch-mode --type luks2 --key-file=- "$root_part"
+    printf '%s' "$pass" | cryptsetup open --key-file=- "$root_part" root
+    luks_uuid=$(cryptsetup luksUUID "$root_part")
+    root_dev=/dev/mapper/root
+    # The initramfs unlocks it as /dev/mapper/root
+    kargs=(--karg "rd.luks.name=$luks_uuid=root")
+fi
+unset pass
+# ext4 with fs-verity, which composefs uses
+mkfs.ext4 -qF -L root -O verity "$root_dev"
+
+mount "$root_dev" /mnt
+mkdir -p /mnt/boot/efi
+mount "$esp" /mnt/boot/efi
+# Its own mount, so bootc doesn't count it as content of the new root
+mkdir -p "$scratch"
+mount --bind "$scratch" "$scratch"
+mkdir -p "$scratch/containers/storage" "$scratch/tmp"
+# podman stages each layer in /var/tmp before storing it
+mount --bind "$scratch/tmp" /var/tmp
+# podman's default store, on the target disk too. Not with podman --root: bootc reads the image
+# from this system's /var/lib/containers/storage itself (through /proc/1/root)
+mount --bind "$scratch/containers" /var/lib/containers
+
+step "Downloading $image"
+podman pull "$image"
+
+step "Installing"
+efivars=()
+if [[ -d /sys/firmware/efi/efivars ]]; then
+    efivars=(-v /sys/firmware/efi/efivars:/sys/firmware/efi/efivars)
+fi
+# bootc runs from inside the image, like "just disk-image". --skip-finalize: bootc's last step
+# remounts the disk read-only, but the container it runs in is stored there, and the steps below
+# still write to it. Trimming and unmounting at the end do the same job.
+podman run --rm --privileged --pid=host --network host --security-opt label=disable \
+    -v /dev:/dev "${efivars[@]}" -v /var/lib/containers:/var/lib/containers \
+    --mount type=bind,src=/mnt,dst=/target,bind-propagation=rslave \
+    "$image" bootc install to-filesystem --composefs-backend --bootloader systemd \
+    --target-imgref "$image" --skip-finalize "${kargs[@]}" /target
+
+step "Finishing"
+entries=(/mnt/boot/efi/loader/entries/*.conf /mnt/boot/loader/entries/*.conf)
+((${#entries[@]})) || die "bootc wrote no boot entry."
+if [[ -n "${luks_uuid:-}" ]]; then
+    # Older bootc ignored --karg on composefs: make sure every entry unlocks the disk
+    arg="rd.luks.name=$luks_uuid=root"
+    for entry in "${entries[@]}"; do
+        grep -q "^options.* $arg" "$entry" || sed -i "/^options/ s|\$| $arg|" "$entry"
+        grep -q "^options.* $arg" "$entry" || die "Couldn't add $arg to $entry"
+    done
+fi
+
+# On composefs, the deployment's own etc is the /etc the system starts with
+etcs=(/mnt/state/deploy/*/etc)
+((${#etcs[@]} == 1)) || die "Expected one deployment in /mnt/state/deploy, found ${#etcs[@]}."
+echo "$host" >"${etcs[0]}/hostname"
+
+umount /var/lib/containers /var/tmp
+rm -rf "$scratch/containers" "$scratch/tmp"
+umount "$scratch"
+rmdir "$scratch"
+# Give the downloaded image's space back to the SSD. Not on an encrypted disk: LUKS doesn't pass
+# discards through by default, so fstrim fails there (and that's fine)
+fstrim /mnt 2>/dev/null || true
+cleanup
+sync
+
+printf '\nDone. On the first start it asks for your username and password.\n'
+read -rp "Remove the USB stick, then press Enter to restart. " _
+systemctl reboot

@@ -1,0 +1,65 @@
+#!/bin/bash
+set -euo pipefail
+
+# Builds the installer ISO. Runs inside a privileged Arch Linux container (just installer::iso):
+# /src is this repo (read-only), /out the output folder. mkarchiso needs root and loop devices.
+
+# settings.env: the image name, registries, keyboard
+set -a
+# shellcheck source=../settings.env
+source /src/settings.env
+set +a
+
+pacman -Syu --noconfirm --needed archiso
+
+# --- The profile, with the values from settings.env filled in ---
+profile=/profile
+cp -a /src/installer/profile "$profile"
+grep -rl '@IMAGE_NAME@' "$profile" | xargs sed -i "s|@IMAGE_NAME@|$IMAGE_NAME|g"
+
+etc="$profile/airootfs/etc"
+
+# Console keyboard: the same layout the installed system's initramfs uses, so a disk passphrase
+# is typed the same way at install and at unlock
+printf 'KEYMAP=%s\n' "$CONSOLE_KEYMAP" > "$etc/vconsole.conf"
+
+# A plain HTTP registry: let podman in the live system pull from it (as base/04settings.sh)
+if [[ "$REGISTRY_INSECURE" == "true" ]]; then
+    install -Dm644 /dev/stdin "$etc/containers/registries.conf.d/50-local-registry.conf" <<EOF
+[[registry]]
+location = "$REGISTRY"
+insecure = true
+EOF
+fi
+
+# The installer's settings and image list: every flavor (a folder in flavors/, except template),
+# each from the registry in settings.env and from ghcr.io, where GitHub Actions pushes it. The
+# installed system updates from the one picked.
+ghcr="ghcr.io/${GITHUB_REPO%%/*}"
+ghcr=${ghcr,,}
+{
+    printf 'IMAGE_NAME=%q\n' "$IMAGE_NAME"
+    echo 'IMAGES=('
+    for dir in /src/flavors/*/; do
+        flavor=$(basename "$dir")
+        [[ "$flavor" == template ]] && continue
+        case "$flavor" in
+            kde) title="KDE Plasma" ;;
+            gnome) title="GNOME" ;;
+            *) title=${flavor^} ;;
+        esac
+        image="$IMAGE_NAME-$flavor"
+        printf '    %q\n' "$title (home registry)|$REGISTRY/$image:latest" "$title (GitHub)|$ghcr/$image:latest"
+    done
+    echo ')'
+} > "$etc/installer.conf"
+cat "$etc/installer.conf"
+
+# --- The ISO ---
+rm -rf /out/work
+mkarchiso -v -w /out/work -o /out "$profile"
+rm -rf /out/work
+if [[ -n "${HOST_UID:-}" ]]; then
+    chown "$HOST_UID:$HOST_UID" /out/*.iso
+fi
+ls -lh /out/*.iso
