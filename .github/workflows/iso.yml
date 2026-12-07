@@ -1,0 +1,55 @@
+---
+name: Build installer ISO
+on:
+  # The ISO holds the installer and its list of flavors, not the images (those are downloaded
+  # during the install), so it only needs rebuilding when one of these changes
+  push:
+    branches: [main]
+    paths:
+      - 'installer/**'
+      - 'flavors/**'
+      - 'settings.env'
+      - '.github/workflows/iso.yml'
+  pull_request:
+    paths:
+      - 'installer/**'
+      - 'flavors/**'
+      - 'settings.env'
+      - '.github/workflows/iso.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build_iso:
+    name: Build installer ISO
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 #v4.0.0
+
+      - name: Build ISO
+        run: just installer::iso
+
+      - name: Checksum
+        working-directory: installer/output
+        run: sha256sum *.iso > SHA256SUMS
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-iso
+          path: |
+            installer/output/*.iso
+            installer/output/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0 # the ISO is already compressed
+          retention-days: 30
