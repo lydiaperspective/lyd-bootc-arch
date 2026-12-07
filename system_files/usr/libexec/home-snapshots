@@ -1,0 +1,30 @@
+#!/bin/bash
+# Make /var/home its own btrfs subvolume with snapper snapshots, and take one at every boot.
+# Run by home-snapshots.service, before the first user is created. The OS itself needs no
+# snapshots: bootc keeps the previous image to roll back to.
+set -euo pipefail
+
+home=/var/home
+
+# Does nothing on a system installed with another filesystem
+[[ $(stat -f -c %T "$home") == btrfs ]] || exit 0
+
+# A subvolume's top directory is always inode 256
+if [[ $(stat -c %i "$home") != 256 ]]; then
+    if [[ -n $(ls -A "$home") ]]; then
+        echo "$home already has files and isn't a subvolume: not setting up snapshots" >&2
+        exit 0
+    fi
+    rmdir "$home"
+    btrfs subvolume create "$home"
+    chmod 755 "$home"
+fi
+
+if [[ ! -f /etc/snapper/configs/home ]]; then
+    snapper --no-dbus -c home create-config "$home"
+    snapper --no-dbus -c home set-config \
+        TIMELINE_LIMIT_HOURLY=6 TIMELINE_LIMIT_DAILY=7 TIMELINE_LIMIT_WEEKLY=4 \
+        TIMELINE_LIMIT_MONTHLY=0 TIMELINE_LIMIT_YEARLY=0 NUMBER_LIMIT=10
+fi
+
+snapper --no-dbus -c home create --cleanup-algorithm number --description boot

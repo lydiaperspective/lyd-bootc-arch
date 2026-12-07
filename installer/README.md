@@ -26,7 +26,7 @@ and password on the console.
 ## How it works
 
 - **The installer** is one bash script, `profile/airootfs/usr/local/bin/installer`. It
-  partitions the disk (a 2 GiB EFI partition and an ext4 root, the same layout as
+  partitions the disk (a 2 GiB EFI partition and a btrfs root, the same layout as
   `bootc install to-disk`), optionally puts LUKS2 under the root, downloads the image onto the
   target disk, and runs `bootc install to-filesystem --composefs-backend --bootloader systemd` from
   inside the image, like `just disk-image` does. Then it writes the hostname into the new system's
@@ -83,6 +83,6 @@ could be made to unlock the disk for anyone who boots their own system.
   writes to it afterwards. Instead the installer trims and unmounts at the end, which does the same.
   On an encrypted disk the trim fails (LUKS doesn't pass discards through by default); that's
   ignored.
-- **ext4 with `-O verity`**: composefs uses fs-verity.
+- **btrfs**: composefs needs fs-verity, and `/var/home` snapshots need btrfs.
 - **The hostname goes in the deployment's own `/etc`** (`/mnt/state/deploy/<id>/etc`), the one
   the system boots with. `/mnt/etc` is never used.

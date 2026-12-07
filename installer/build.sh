@@ -46,6 +46,7 @@ ghcr=${ghcr,,}
         case "$flavor" in
             kde) title="KDE Plasma" ;;
             gnome) title="GNOME" ;;
+            cachyos) title="CachyOS KDE (FX-6300, GTX 10-series)" ;;
             *) title=${flavor^} ;;
         esac
         image="$IMAGE_NAME-$flavor"

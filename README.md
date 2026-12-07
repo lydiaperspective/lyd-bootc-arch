@@ -9,6 +9,8 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 
 - `kde`: minimal, hand-picked Plasma with Plasma Login Manager
 - `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
+- `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an AMD FX-6300
+  and a GTX 1060. Needs UEFI boot
 
 It's my personal image, so the package lists are what I use. It's built to be easy to change.
 Still experimental.
@@ -60,6 +62,10 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
   `just rechunk` (splits the image into small layers, so updates download less) and `just push`.
 - **On a disk**: `just install-image <file> <disk size in bytes> [flavor]` writes an image of the
   disk's exact size. Write it to the disk from a live USB with `dd`.
+- **Roll back the OS**: `sudo bootc rollback`, then reboot, to return to the previous image.
+- **Roll back files**: the disk is btrfs, and `/var/home` is snapshotted at every boot and hourly.
+  `sudo snapper -c home list` shows the snapshots, and their files are in
+  `/var/home/.snapshots/<number>/snapshot/`: copy back what you need.
 - **Secure Boot must be off**: systemd-boot in the image is unsigned.
 - **First boot**: the console asks for a username and password, then the login screen starts.
   That user can use `sudo` (wheel); root stays locked.

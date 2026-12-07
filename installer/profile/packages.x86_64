@@ -16,4 +16,5 @@ podman
 skopeo
 cryptsetup
 dosfstools
+btrfs-progs
 e2fsprogs
