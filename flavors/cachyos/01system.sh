@@ -12,6 +12,11 @@ pacman-key --init
 pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
 pacman-key --lsign-key F3B607488DB35A47
 
+# CachyOS's pacman cuts off the network for install hooks, which the build container doesn't
+# allow: it then skips every hook (depmod among them) and still reports success
+sed -i 's|^\[options\]|[options]\nDisableSandboxNetwork|' /etc/pacman.conf
+grep -q '^DisableSandboxNetwork' /etc/pacman.conf
+
 # [cachyos] goes above [core], so its packages win over Arch's. The first install uses one mirror
 # directly: it brings the mirrorlist that the permanent entry includes
 add_repo() { sed -i "s|^\[core\]|[cachyos]\n$1\n\n[core]|" "$2"; }
