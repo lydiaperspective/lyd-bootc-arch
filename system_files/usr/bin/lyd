@@ -1,0 +1,34 @@
+#!/bin/bash
+# lyd: custom tools for this image. To add a command, write a function for it, then list it in
+# usage() and in the case at the bottom.
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage: lyd <command>
+
+Commands:
+  setup server    Keep your containers and services running after you log out
+USAGE
+}
+
+setup_server() {
+    # The person running this, also when run with sudo
+    local user=${SUDO_USER:-$(id -un)}
+    if [[ "$user" == root ]]; then
+        echo "lyd: run this from your own user, not root" >&2
+        exit 1
+    fi
+    sudo loginctl enable-linger "$user"
+    echo "Lingering is on for $user."
+}
+
+case "$*" in
+    "setup server") setup_server ;;
+    "" | help | -h | --help) usage ;;
+    *)
+        echo "lyd: unknown command: $*" >&2
+        usage >&2
+        exit 1
+        ;;
+esac

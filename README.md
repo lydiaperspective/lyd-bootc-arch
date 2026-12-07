@@ -11,6 +11,9 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 - `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
 - `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an AMD FX-6300
   and a GTX 1060. Needs UEFI boot
+- `server`: headless, with Cockpit, firewalld, Podman Compose and libvirt
+
+Every flavor has Tailscale: run `sudo tailscale up` once to join your tailnet.
 
 It's my personal image, so the package lists are what I use. It's built to be easy to change.
 Still experimental.
@@ -39,6 +42,13 @@ Still experimental.
 
 Scripts run by number within each folder, so a new numbered script needs no other change.
 Everything is installed at build time: nothing on the running system updates itself.
+
+## The `lyd` command
+
+Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` to list them.
+
+- `lyd setup server`: keeps your containers and services running after you log out
+  (`loginctl enable-linger`)
 
 ## Build and test in a VM
 

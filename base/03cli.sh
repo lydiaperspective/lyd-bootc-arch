@@ -4,6 +4,7 @@ set -ouex pipefail
 # CLI tools
 pacman -S --noconfirm \
     flatpak \
+    tailscale \
     fastfetch \
     toolbox \
     just \
@@ -24,8 +25,6 @@ pacman -S --noconfirm \
     shellcheck \
     7zip \
     unrar \
-    mangohud \
-    lib32-mangohud \
     git \
     rsync \
     less \
@@ -55,3 +54,8 @@ pacman -S --noconfirm \
     wl-clipboard \
     alsa-utils \
     imagemagick
+
+# Performance overlay for games
+if [[ "$FLAVOR" != server ]]; then
+    pacman -S --noconfirm mangohud lib32-mangohud
+fi
