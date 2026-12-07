@@ -41,6 +41,13 @@ Still experimental.
 Scripts run by number within each folder, so a new numbered script needs no other change.
 Everything is installed at build time: nothing on the running system updates itself.
 
+## The `lyd` command
+
+Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` to list them.
+
+- `lyd setup server`: keeps your containers and services running after you log out
+  (`loginctl enable-linger`)
+
 ## Build and test in a VM
 
 Needs `just` and `podman`. The disk image steps use `sudo`.
