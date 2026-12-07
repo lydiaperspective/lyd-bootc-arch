@@ -15,8 +15,8 @@ Still experimental.
 
 ## Make it yours
 
-1. **`settings.env`**: the image name, the registry installs update from, language, keyboard
-   and timezone. The Justfile and the build scripts both read it.
+1. **`settings.env`**: the image name, the registry installs update from, language, keyboard,
+   console font and timezone. The Justfile and the build scripts both read it.
 2. **Packages**: `base/03cli.sh` for every flavor, `flavors/<name>/01desktop.sh` for the desktop,
    `flavors/<name>/02apps.sh` for graphical apps and which scripts from `apps/` to run.
 3. **A new flavor**: copy `flavors/template/` to `flavors/<name>/` and fill it in.
@@ -29,7 +29,7 @@ Still experimental.
 
 | Folder | What it does |
 |---|---|
-| `base/` | Every flavor: pacman setup, kernel and firmware, audio, network, AMD and Intel graphics, CLI tools, then the language, keyboard, timezone and registry from `settings.env` |
+| `base/` | Every flavor: pacman setup, kernel and firmware, audio, network, AMD and Intel graphics, CLI tools, then the language, keyboard, console font, timezone and registry from `settings.env` |
 | `flavors/` | One folder per flavor: its desktop, login screen and apps |
 | `apps/` | Apps from outside the Arch repos: upstream releases (PCSX2, Mindustry), my own apps built from their git repos, and one AUR package (obs-vkcapture). Only run if a flavor's `02apps.sh` lists them |
 | `finish/` | Always last: services, initramfs, cleanup and the `/var` layout bootc needs |

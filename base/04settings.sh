@@ -13,9 +13,11 @@ done
 locale-gen
 echo "LANG=$LOCALE" > /etc/locale.conf
 
-# Text console: KEYMAP is the keyboard layout (kbd name, from settings.env). FONT is the
-# console font, the same for everyone: eurlatgr has the letters of most European languages.
-printf 'KEYMAP=%s\nFONT=eurlatgr\n' "$CONSOLE_KEYMAP" > /etc/vconsole.conf
+# Text console: the keyboard layout (kbd name) and the font, from settings.env. The initramfs
+# (finish/02initramfs.sh) takes both from here, so the disk unlock prompt uses them too.
+# Stop on a misspelled font instead of silently falling back to the tiny kernel font
+ls /usr/share/kbd/consolefonts/"$CONSOLE_FONT".* >/dev/null
+printf 'KEYMAP=%s\nFONT=%s\n' "$CONSOLE_KEYMAP" "$CONSOLE_FONT" > /etc/vconsole.conf
 
 # Keyboard for the login screen and the desktop, both read through localed
 # (same file "localectl set-x11-keymap" writes)

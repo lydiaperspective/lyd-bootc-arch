@@ -19,9 +19,9 @@ grep -rl '@IMAGE_NAME@' "$profile" | xargs sed -i "s|@IMAGE_NAME@|$IMAGE_NAME|g"
 
 etc="$profile/airootfs/etc"
 
-# Console keyboard: the same layout the installed system's initramfs uses, so a disk passphrase
+# Console keyboard and font: the same as the installed system's initramfs, so a disk passphrase
 # is typed the same way at install and at unlock
-printf 'KEYMAP=%s\n' "$CONSOLE_KEYMAP" > "$etc/vconsole.conf"
+printf 'KEYMAP=%s\nFONT=%s\n' "$CONSOLE_KEYMAP" "$CONSOLE_FONT" > "$etc/vconsole.conf"
 
 # A plain HTTP registry: let podman in the live system pull from it (as base/04settings.sh)
 if [[ "$REGISTRY_INSECURE" == "true" ]]; then
