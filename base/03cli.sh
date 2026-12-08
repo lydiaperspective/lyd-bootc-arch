@@ -55,7 +55,8 @@ pacman -S --noconfirm \
     imagemagick \
     podman \
     podman-compose \
-    distrobox
+    distrobox \
+    nano
 
 # Performance overlay for games
 if [[ "$FLAVOR" != server ]]; then
