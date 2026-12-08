@@ -4,7 +4,11 @@ set -ouex pipefail
 # Browser and gaming. cachyos-gaming-meta is left out: its Wine installs to /opt, which this
 # image throws away.
 pacman -S --noconfirm --needed \
-    steam 
+    steam \
+    gamemode \
+    lib32-gamemode \
+    gamescope \
+    pyside6
     
 # Install Flatpaks
 flatpak install flathub --noninteractive --assumeyes \
