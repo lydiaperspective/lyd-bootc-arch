@@ -13,7 +13,12 @@ One base, several flavors. Each flavor adds its own desktop and apps:
   and a GTX 1060. Needs UEFI boot
 - `deck`: CachyOS Handheld for the Steam Deck: boots into Game Mode, with Plasma as Desktop Mode.
   Installing replaces SteamOS, and needs a USB keyboard
-- `server`: headless, with Cockpit, firewalld and Podman Compose
+- `server`: headless, with Cockpit, firewalld, Podman Compose and a Cockpit Image Updates page
+  for checking, applying and rolling back bootc image deployments
+
+The server image's Image Updates page is provided by
+[cockpit-bootc](https://github.com/pbuchan-rh/cockpit-bootc). It is built into the image and uses
+Cockpit's administrative access for image-management actions.
 
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
 libvirt. The desktop flavors also have virt-manager.
@@ -107,5 +112,6 @@ private key in the `SIGNING_SECRET` repository secret.
 
 ## Credits
 
-Built on [bootcrew/mono](https://github.com/bootcrew/mono) and
-[bootc](https://github.com/bootc-dev/bootc). Licensed under the Apache License 2.0.
+Built on [bootcrew/mono](https://github.com/bootcrew/mono), [bootc](https://github.com/bootc-dev/bootc),
+[Cockpit](https://cockpit-project.org/) and [cockpit-bootc](https://github.com/pbuchan-rh/cockpit-bootc).
+Licensed under the Apache License 2.0.
