@@ -22,7 +22,10 @@ pacman -S --noconfirm \
     tuned \
     tuned-ppd \
     partitionmanager \
-    solaar
+    solaar \
+    bup \
+    rsync \
+    kup
 
 # Bluetooth, with its System Settings page and tray applet
 pacman -S --noconfirm \
