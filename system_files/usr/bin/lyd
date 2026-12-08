@@ -10,8 +10,8 @@ Usage: lyd <command>
 
 Commands:
   setup server          Keep your containers and services running after you log out
+  install groups        List available Flatpak groups and the apps in each group
   install group <name>  Install the Flatpaks listed in a group
-  install group         List available Flatpak groups
 USAGE
 }
 
@@ -26,12 +26,27 @@ setup_server() {
 }
 
 list_flatpak_groups() {
-    local file name found=0
+    local file name app found=0 app_count
     shopt -s nullglob
     for file in "$groups_dir"/*.txt; do
         name=${file##*/}
-        printf '%s\n' "${name%.txt}"
+        name=${name%.txt}
+        printf '\n%s\n' "$name"
         found=1
+        app_count=0
+
+        while IFS= read -r app || [[ -n "$app" ]]; do
+            # Trim whitespace and ignore blank lines and comments.
+            app="${app#"${app%%[![:space:]]*}"}"
+            app="${app%"${app##*[![:space:]]}"}"
+            [[ -z "$app" || "$app" == \#* ]] && continue
+            printf '  - %s\n' "$app"
+            app_count=$((app_count + 1))
+        done < "$file"
+
+        if (( app_count == 0 )); then
+            printf '  (no applications listed)\n'
+        fi
     done
     if (( ! found )); then
         echo "No Flatpak groups are available."
@@ -89,8 +104,20 @@ case "${1:-}" in
         setup_server
         ;;
     install)
-        [[ $# -ge 2 && "$2" == group && $# -le 3 ]] || { usage >&2; exit 2; }
-        install_flatpak_group "${3:-}"
+        case "${2:-}" in
+            groups)
+                [[ $# -eq 2 ]] || { usage >&2; exit 2; }
+                list_flatpak_groups
+                ;;
+            group)
+                [[ $# -le 3 ]] || { usage >&2; exit 2; }
+                install_flatpak_group "${3:-}"
+                ;;
+            *)
+                usage >&2
+                exit 2
+                ;;
+        esac
         ;;
     "" | help | -h | --help)
         [[ $# -le 1 ]] || { usage >&2; exit 2; }
