@@ -78,6 +78,9 @@ backup_server() {
     need_root
     load_admin
     need_cmd rsync; need_cmd podman; need_cmd jq; need_cmd tar; need_cmd sha256sum; need_cmd runuser
+    if [[ -n "$(podman ps -aq)" ]]; then
+        die "rootful Podman containers were found. This migration currently handles the Lyd storage administrator's rootless Podman environment only; migrate rootful containers separately before proceeding."
+    fi
     [[ $# -eq 1 ]] || die "usage: sudo lyd server backup <mounted-usb-mountpoint>"
     local destination
     destination=$(realpath -e -- "$1") || die "backup destination does not exist."
