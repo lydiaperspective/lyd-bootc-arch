@@ -5,7 +5,6 @@ set -ouex pipefail
 pacman -S --noconfirm \
     plasma-desktop \
     plasma-login-manager \
-    plasma-setup \
     systemsettings \
     konsole \
     dolphin \
