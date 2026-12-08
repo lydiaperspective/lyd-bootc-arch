@@ -27,7 +27,7 @@ RUN git clone --depth 1 https://github.com/bootc-dev/bootc.git /build/bootc && \
 FROM quay.io/archlinux/archlinux:latest AS cockpit-bootc-builder
 ARG FLAVOR
 RUN mkdir -p /output && \
-    if [[ "$FLAVOR" == "server" ]]; then \
+    if [ "$FLAVOR" = "server" ]; then \
         pacman -Syu --noconfirm git make nodejs npm gettext && \
         git init /build/cockpit-bootc && \
         git -C /build/cockpit-bootc remote add origin https://github.com/pbuchan-rh/cockpit-bootc.git && \
