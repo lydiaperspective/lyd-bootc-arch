@@ -11,9 +11,10 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 - `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
 - `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an AMD FX-6300
   and a GTX 1060. Needs UEFI boot
-- `server`: headless, with Cockpit, firewalld, Podman Compose and libvirt
+- `server`: headless, with Cockpit, firewalld and Podman Compose
 
-Every flavor has Tailscale: run `sudo tailscale up` once to join your tailnet.
+Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
+libvirt. The desktop flavors also have virt-manager.
 
 It's my personal image, so the package lists are what I use. It's built to be easy to change.
 Still experimental.
