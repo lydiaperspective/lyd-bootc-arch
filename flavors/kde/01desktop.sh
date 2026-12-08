@@ -41,6 +41,10 @@ systemctl enable tuned.service tuned-ppd.service
 # Login screen
 systemctl enable plasmalogin.service
 
+# Install the shared bootc updater and KDE application-menu shortcut.
+install -Dm755 /usr/share/lyd/bootc-upgrade /usr/libexec/lyd-bootc-upgrade
+install -Dm644 /usr/share/lyd/bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
+
 # Remove the Baloo file indexer. The baloo package itself stays (Dolphin and Plasma link
 # against its library), but its indexer daemon goes. Same as removing kf6-baloo-file on Fedora.
 rm -f /usr/lib/kf6/baloo_file \
