@@ -99,7 +99,7 @@ Compose projects. It also checks that the rootless Podman UID/GID mappings
 match the source, because those mappings affect ownership inside containers.
 The USB backup is never deleted by restore.
 
-****Important:** this workflow migrates rootless Podman Compose projects. It
+**Important:** this workflow migrates rootless Podman Compose projects. It
 records metadata for standalone containers but does not automatically recreate
 them. Podman-managed secret objects and local image layers are not exported;
 recreate secret objects from their original secure source and make locally-only
