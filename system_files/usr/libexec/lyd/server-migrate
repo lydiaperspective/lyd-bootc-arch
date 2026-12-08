@@ -213,7 +213,7 @@ backup_server() {
                 continue
                 ;;
         esac
-        if [[ -S "$resolved_bind" || -p "$resolved_bind" ]]; then
+        if [[ -S "$resolved_bind" || -p "$resolved_bind" || -b "$resolved_bind" || -c "$resolved_bind" ]]; then
             printf '%s (socket/FIFO; recreated by the host or service)\n' "$bind_source" >> "$stage/metadata/skipped-runtime-bind-mounts.txt"
             continue
         fi
@@ -225,7 +225,7 @@ backup_server() {
                 mountpoint -q "$drive_root" || die "container bind mount $bind_source points into $drive_root, but that drive is not mounted."
                 ;;
         esac
-        bind_relative="${bind_source#/}"
+        bind_relative="${resolved_bind#/}"
         bind_destination="$stage/payload/host-bind-mounts/$bind_relative"
         if [[ -d "$bind_source" ]]; then
             install -d "$bind_destination"
@@ -371,6 +371,14 @@ restore_server() {
     fi
     echo "Named volumes:"
     if [[ -s "$temp/metadata/volume-names.txt" ]]; then sed 's/^/  /' "$temp/metadata/volume-names.txt"; else echo "  (none)"; fi
+    if [[ -s "$temp/metadata/bind-mounts.tsv" ]]; then
+        echo "Additional host bind mounts:"
+        cut -f1 "$temp/metadata/bind-mounts.tsv" | sed 's/^/  /'
+    fi
+    if [[ -s "$temp/metadata/skipped-runtime-bind-mounts.txt" ]]; then
+        echo "Runtime bind mounts skipped (recreated by host/services):"
+        sed 's/^/  /' "$temp/metadata/skipped-runtime-bind-mounts.txt"
+    fi
     if [[ -s "$temp/metadata/non-compose-containers.txt" ]]; then
         echo
         echo "WARNING: this backup also contains standalone containers. They are not automatically recreated:"
