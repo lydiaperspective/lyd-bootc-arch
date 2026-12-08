@@ -36,7 +36,6 @@ RUN mkdir -p /output && \
         cd /build/cockpit-bootc && \
         npm ci && \
         NODE_ENV=production make install PREFIX=/usr DESTDIR=/output && \
-        # Composefs bootc systems do not provide /run/ostree-booted; gate the Cockpit page on the bootc CLI instead. \
         sed -i 's|/run/ostree-booted|/usr/bin/bootc|g' /output/usr/share/cockpit/bootc/manifest.json && \
         install -Dm644 LICENSE /output/usr/share/licenses/cockpit-bootc/LICENSE; \
     fi
