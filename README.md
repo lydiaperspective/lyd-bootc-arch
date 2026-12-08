@@ -64,6 +64,49 @@ Everything is installed at build time: nothing on the running system updates its
 
 Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` to list them.
 
+### Full server migration
+
+The server flavor includes a USB migration workflow for rootless Podman Compose deployments.
+Connect and mount an external drive, then run:
+
+```shell
+sudo lyd server backup /path/to/mounted-usb
+sudo lyd server list /path/to/mounted-usb
+sudo lyd server verify /path/to/mounted-usb
+sudo lyd server inspect /path/to/mounted-usb/lyd-server-backups/<backup>.tar.gz
+```
+
+On a fresh Lyd Server installation, connect the same drive and run:
+
+```shell
+sudo lyd server restore /path/to/mounted-usb
+```
+
+The backup stops rootless containers cleanly, copies Compose projects from
+`/var/lydsrv/Pods`, copies the standardized `Media`, `Pictures`, `Backups`,
+`Storage`, `Config` and `Fileshare` folders (including data stored behind
+Lyd-managed folder symlinks), archives every rootless Podman named volume,
+and saves rootless user container configuration, custom network definitions
+and enabled user services. It then verifies the archive and restarts the
+containers that were running before the backup. The backup is a copy; it does
+not remove source data.
+
+Restore checks the archive checksum and payload hashes, refuses to overwrite
+non-empty destination folders or existing containers/volumes, restores the
+data and named volumes, recreates custom Podman networks and starts discovered
+Compose projects. It also checks that the rootless Podman UID/GID mappings
+match the source, because those mappings affect ownership inside containers.
+The USB backup is never deleted by restore.
+
+**Important:** this workflow migrates rootless Podman Compose projects. It
+records metadata for standalone containers but does not automatically recreate
+them; convert those to Compose projects before relying on this workflow as a
+complete migration. External disks are backed up by copying the data in the
+standardized folders; their mount configuration must be set up again on the
+new installation. Keep the old server and backup until every restored service
+has been checked. Store the USB backup securely because Compose environment
+files and container configuration can contain credentials.
+
 - `lyd setup server`: keeps your containers and services running after you log out
   (`loginctl enable-linger`)
 - `lyd install group <name>`: installs the Flathub app IDs in `flatpak_groups/<name>.txt`
