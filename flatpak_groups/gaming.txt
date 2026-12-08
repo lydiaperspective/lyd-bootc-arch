@@ -1,1 +1,4 @@
-
+# Flathub application IDs for gaming setup.
+# One application ID per line. Blank lines and comments are ignored.
+com.vysp3r.ProtonPlus
+net.lutris.Lutris
