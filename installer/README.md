@@ -24,8 +24,9 @@ is unsigned too). It needs a network connection while installing: wired works by
 installer opens `nmtui` for Wi-Fi when there's no connection.
 
 The installer doesn't ask for a user, language, keyboard or timezone. The image already has
-those settings from `settings.env`, and on the first boot KDE's first-time setup (on `kde` and `cachyos`; otherwise a console prompt) asks for a username
-and password on the console.
+those settings from `settings.env`. On the first boot you create your user: with KDE's first-time
+setup on `kde` and `cachyos` (which also lets you change language, keyboard and timezone), or with a
+console prompt on other flavors.
 
 ## How it works
 
