@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+# Network managers may replace /etc/resolv.conf during boot. Only adjust a
+# regular file; never follow or alter a resolver symlink.
+if [[ -f /etc/resolv.conf && ! -L /etc/resolv.conf ]]; then
+    chmod 0644 /etc/resolv.conf
+fi

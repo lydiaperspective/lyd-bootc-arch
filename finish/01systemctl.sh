@@ -4,6 +4,7 @@ set -euox pipefail
 # Enable services. Arch enables almost nothing by default, so everything needed is listed here.
 # The login screen is enabled by the flavor.
 systemctl enable NetworkManager.service
+systemctl enable resolv-conf-permissions.service # keep /etc/resolv.conf readable after boot-time network setup
 systemctl enable systemd-timesyncd.service
 systemctl enable podman.socket
 systemctl enable flatpak-setup.timer  # the flavor's Flatpaks, on the first boot

@@ -1,0 +1,10 @@
+[Unit]
+Description=Ensure resolver configuration is readable
+After=NetworkManager.service systemd-resolved.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /usr/libexec/lyd-fix-resolv-conf
+
+[Install]
+WantedBy=multi-user.target
