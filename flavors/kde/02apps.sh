@@ -23,9 +23,6 @@ com.github.marhkb.Pods
 com.ranfdev.DistroShelf
 io.github.plrigaux.sysd-manager
 org.fedoraproject.MediaWriter
-com.spotify.Client
-org.kde.kdenlive
-org.kde.krita
 org.onlyoffice.desktopeditors
 com.github.jeromerobert.pdfarranger
 org.gnome.Logs
