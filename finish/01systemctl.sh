@@ -6,6 +6,7 @@ set -euox pipefail
 systemctl enable NetworkManager.service
 systemctl enable systemd-timesyncd.service
 systemctl enable podman.socket
+systemctl enable flatpak-setup.timer  # the flavor's Flatpaks, on the first boot
 systemctl enable tailscaled.service  # join a tailnet once with "sudo tailscale up"
 systemctl enable fstrim.timer
 systemctl enable avahi-daemon.service # finds SMB shares and other devices on the network (Dolphin, Remmina)

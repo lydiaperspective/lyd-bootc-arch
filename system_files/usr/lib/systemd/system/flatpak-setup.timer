@@ -1,0 +1,9 @@
+# Starts flatpak-setup.service from a timer, so the downloads don't hold up the login screen
+[Unit]
+Description=Install this image's Flatpaks after boot
+
+[Timer]
+OnActiveSec=10s
+
+[Install]
+WantedBy=timers.target

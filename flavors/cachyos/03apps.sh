@@ -10,11 +10,11 @@ pacman -S --noconfirm --needed \
     gamescope \
     pyside6
     
-# Install Flatpaks
-flatpak install flathub --noninteractive --assumeyes \
-    net.waterfox.waterfox \
-    it.mijorus.gearlever
-
+# Flatpaks, installed on the first boot (system_files/usr/libexec/install-flatpaks)
+install -Dm644 /dev/stdin /usr/share/lyd/flatpaks <<'LIST'
+net.waterfox.waterfox
+it.mijorus.gearlever
+LIST
 
 # Anything installed to /opt would silently be missing from the finished image
 if [[ -n "$(ls -A /opt 2>/dev/null)" ]]; then

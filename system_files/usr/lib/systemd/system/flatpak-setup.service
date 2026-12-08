@@ -1,0 +1,13 @@
+[Unit]
+Description=Install this image's Flatpaks
+Documentation=file:///usr/libexec/install-flatpaks
+Wants=network-online.target
+After=network-online.target
+# Keep retrying until there's a connection
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/install-flatpaks
+Restart=on-failure
+RestartSec=60
