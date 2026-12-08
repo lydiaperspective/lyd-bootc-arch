@@ -106,12 +106,17 @@ backup_server() {
         fi
         exit "$status"
     }
-    trap cleanup EXIT INT TERM
+    trap cleanup EXIT\n    trap 'exit 130' INT\n    trap 'exit 143' TERM
 
     info "Inspecting rootless Podman containers and volumes for $ADMIN"
     as_admin podman ps -aq > "$stage/metadata/container-ids.txt"
     as_admin podman ps -q > "$stopped_file"
-    as_admin podman inspect $(cat "$stage/metadata/container-ids.txt") > "$stage/metadata/containers.json" 2>/dev/null || printf '[]\n' > "$stage/metadata/containers.json"
+    mapfile -t all_container_ids < "$stage/metadata/container-ids.txt"
+    if (("${#all_container_ids[@]}" > 0)); then
+        as_admin podman inspect "${all_container_ids[@]}" > "$stage/metadata/containers.json"
+    else
+        printf '[]\n' > "$stage/metadata/containers.json"
+    fi
     as_admin podman volume ls -q > "$stage/metadata/volume-names.txt"
     if [[ -s "$stage/metadata/volume-names.txt" ]]; then
         mapfile -t volume_names < "$stage/metadata/volume-names.txt"
@@ -153,19 +158,17 @@ backup_server() {
         if [[ -L "$source" ]]; then
             [[ -d "$source" ]] || die "$source is a broken symlink."
             resolved=$(realpath -e -- "$source")
+            # If the standardized folder is on a Lyd-managed external disk,
+            # require that disk to be mounted; never back up its empty mountpoint.
             case "$resolved" in
                 "$ROOT/Mnt/"*)
-                    drive_root="$ROOT/Mnt/${resolved#"$ROOT/Mnt/"}"
-                    drive_root="$ROOT/Mnt/${drive_root#"$ROOT/Mnt/"}"
-                    drive_root="$ROOT/Mnt/${drive_root#"$ROOT/Mnt/"}"
+                    relative="${resolved#"$ROOT/Mnt/"}"
+                    drive_name="${relative%%/*}"
+                    drive_root="$ROOT/Mnt/$drive_name"
+                    mountpoint -q "$drive_root" || die "$source points into $drive_root, but that drive is not mounted."
                     ;;
             esac
-            # If the standardized folder lives on a Lyd-managed external disk,
-            # require that disk to be mounted; never silently back up its empty mountpoint.
-            target_root=$(findmnt -n -o TARGET -T "$resolved" 2>/dev/null || true)
-            [[ -n "$target_root" ]] || die "cannot determine the mounted filesystem for $source."
-            [[ "$target_root" == / ]] && die "$source resolves to the root filesystem unexpectedly."
-            printf '%s -> %s (filesystem %s)\n' "$source" "$resolved" "$target_root" >> "$stage/metadata/storage-links.txt"
+            printf '%s -> %s\n' "$source" "$resolved" >> "$stage/metadata/storage-links.txt"
         elif [[ ! -d "$source" ]]; then
             printf 'Missing standardized folder: %s\n' "$source" >> "$stage/metadata/missing-folders.txt"
             continue
@@ -200,7 +203,7 @@ backup_server() {
         printf 'named_volume_count=%s\n' "$(wc -l < "$stage/metadata/volume-names.txt")"
         printf 'container_count=%s\n' "$(wc -l < "$stage/metadata/container-ids.txt")"
     } > "$stage/manifest"
-    find "$stage/payload" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$stage/metadata/payload.sha256"
+    (cd "$stage" && find payload -type f -print0 | sort -z | xargs -0 -r sha256sum > metadata/payload.sha256)
 
     info "Creating compressed archive on the USB drive"
     tar --acls --xattrs -C "$stage" -czf "$archive.tmp" .
