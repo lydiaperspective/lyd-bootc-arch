@@ -101,7 +101,9 @@ The USB backup is never deleted by restore.
 
 **Important:** this workflow migrates rootless Podman Compose projects. It
 records metadata for standalone containers but does not automatically recreate
-them. Podman-managed secret objects and local image layers are not exported;
+them. Data written only into a container's writable layer (rather than a named volume
+or bind mount), container logs, Podman-managed secret objects and local image
+layers are not exported;
 recreate secret objects from their original secure source and make locally-only
 images available to the new host before restoring. External disks are backed up
 by copying the data in the standardized folders; their mount configuration must
