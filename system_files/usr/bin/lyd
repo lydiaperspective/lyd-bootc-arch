@@ -39,7 +39,7 @@ list_flatpak_groups() {
             # Trim whitespace and ignore blank lines and comments.
             app="${app#"${app%%[![:space:]]*}"}"
             app="${app%"${app##*[![:space:]]}"}"
-            [[ -z "$app" || "$app" == \\#* ]] && continue
+            [[ -z "$app" || "$app" == \#* ]] && continue
             printf '  - %s\n' "$app"
             app_count=$((app_count + 1))
         done < "$file"
@@ -81,7 +81,7 @@ install_flatpak_group() {
         # Trim whitespace and ignore blank lines and comments.
         app="${app#"${app%%[![:space:]]*}"}"
         app="${app%"${app##*[![:space:]]}"}"
-        [[ -z "$app" || "$app" == \\#* ]] && continue
+        [[ -z "$app" || "$app" == \#* ]] && continue
         if [[ ! "$app" =~ ^[A-Za-z0-9._-]+$ ]]; then
             echo "lyd: invalid Flatpak application ID in $file: $app" >&2
             exit 1
