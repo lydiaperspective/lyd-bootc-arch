@@ -60,7 +60,8 @@ pacman -S --noconfirm --needed \
     xsettingsd \
     discover \
     tuned \
-    tuned-ppd
+    tuned-ppd \
+    solaar
 
 # Common packages
 pacman -S --noconfirm --needed \
