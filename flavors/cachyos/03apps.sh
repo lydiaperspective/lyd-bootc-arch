@@ -10,27 +10,8 @@ pacman -S --noconfirm --needed \
     gamescope \
     pyside6
     
-# Flatpaks, installed on the first boot (system_files/usr/libexec/install-flatpaks)
-install -Dm644 /dev/stdin /usr/share/lyd/flatpaks <<'LIST'
-net.waterfox.waterfox
-it.mijorus.gearlever
-org.kde.haruna
-com.notesnook.Notesnook
-com.discordapp.Discord
-org.localsend.localsend_app
-org.kde.skanpage
-org.kde.kamoso
-org.kde.krdc
-com.github.zocker_160.SyncThingy
-org.kde.filelight
-com.github.marhkb.Pods
-com.ranfdev.DistroShelf
-io.github.plrigaux.sysd-manager
-org.fedoraproject.MediaWriter
-org.onlyoffice.desktopeditors
-com.github.jeromerobert.pdfarranger
-org.gnome.Logs
-LIST
+# Install this flavor's Flatpak manifest; the first-boot service installs it.
+install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks
 
 # Anything installed to /opt would silently be missing from the finished image
 if [[ -n "$(ls -A /opt 2>/dev/null)" ]]; then
