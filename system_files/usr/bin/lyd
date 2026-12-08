@@ -12,7 +12,6 @@ Commands:
   setup server          Keep your containers and services running after you log out
   install groups        List available Flatpak groups and the apps in each group
   install group <name>  Install the Flatpaks listed in a group
-  upgrade                Stage the next bootc image update (reboot to apply)
 USAGE
 }
 
@@ -99,49 +98,10 @@ install_flatpak_group() {
     echo "Installed $count Flatpak(s) from group '$group'."
 }
 
-
-upgrade_bootc() {
-    if [[ $EUID -eq 0 ]]; then
-        echo "lyd: run 'lyd upgrade' as your regular user; it will ask sudo for permission" >&2
-        return 1
-    fi
-    if [[ ! -t 0 || ! -t 1 ]]; then
-        echo "lyd: run this command from a terminal window" >&2
-        return 1
-    fi
-    if ! command -v bootc >/dev/null 2>&1; then
-        echo "lyd: bootc is not installed" >&2
-        return 1
-    fi
-    if ! command -v sudo >/dev/null 2>&1 || ! command -v systemd-inhibit >/dev/null 2>&1; then
-        echo "lyd: sudo and systemd-inhibit are required" >&2
-        return 1
-    fi
-
-    echo "Checking for and staging the next bootc image update..."
-    echo "Keep the device powered on. The new deployment will be used after a reboot."
-    echo
-    if systemd-inhibit --what=sleep:shutdown --mode=block \
-        --why="Applying a Lyd bootc image update" \
-        sudo /usr/bin/bootc upgrade; then
-        echo
-        echo "bootc upgrade completed. Reboot when convenient to start the new deployment."
-    else
-        local status=$?
-        echo
-        echo "bootc upgrade failed (exit status $status). No reboot is required for this attempt."
-        return "$status"
-    fi
-}
-
 case "${1:-}" in
     setup)
         [[ $# -eq 2 && "$2" == server ]] || { usage >&2; exit 2; }
         setup_server
-        ;;
-    upgrade)
-        [[ $# -eq 1 ]] || { usage >&2; exit 2; }
-        upgrade_bootc
         ;;
     install)
         case "${2:-}" in
