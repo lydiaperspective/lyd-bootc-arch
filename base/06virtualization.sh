@@ -25,4 +25,4 @@ ln -s ../default.xml /etc/libvirt/qemu/networks/autostart/default.xml
 
 # Start the modular QEMU and virtual network daemons on demand; the network daemon
 # activates the default NAT network from the autostart configuration above.
-systemctl enable virtqemud.socket virtnetworkd.socket
+systemctl enable virtqemud.socket virtnetworkd.socket virtstoraged.socket
