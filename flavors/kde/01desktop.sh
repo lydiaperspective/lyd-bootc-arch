@@ -18,7 +18,9 @@ pacman -S --noconfirm \
     kwallet-pam \
     polkit-kde-agent \
     plasma-browser-integration \
-    discover
+    discover \
+    tuned \
+    tuned-ppd
 
 # Login screen
 systemctl enable plasmalogin.service
