@@ -1,0 +1,34 @@
+#!/usr/bin/bash
+set -uo pipefail
+
+if [[ $EUID -eq 0 ]]; then
+    echo "Run this as your regular user; sudo will request permission when needed." >&2
+    exit 1
+fi
+if [[ ! -t 0 || ! -t 1 ]]; then
+    echo "This updater needs an interactive terminal. Launch it from Steam or Konsole." >&2
+    exit 1
+fi
+if ! command -v bootc >/dev/null 2>&1; then
+    echo "bootc is not installed." >&2
+    exit 1
+fi
+if ! command -v sudo >/dev/null 2>&1 || ! command -v systemd-inhibit >/dev/null 2>&1; then
+    echo "sudo and systemd-inhibit are required." >&2
+    exit 1
+fi
+
+echo "Checking for and staging the next bootc image update..."
+echo "Keep the device powered on. The new deployment will be used after a reboot."
+echo
+if systemd-inhibit --what=sleep:shutdown --mode=block \
+    --why="Applying a Lyd bootc image update" \
+    sudo /usr/bin/bootc upgrade; then
+    echo
+    echo "bootc upgrade completed. Reboot when convenient to start the new deployment."
+else
+    status=$?
+    echo
+    echo "bootc upgrade failed (exit status $status). Review the output above; no reboot is required for this attempt."
+    exit "$status"
+fi
