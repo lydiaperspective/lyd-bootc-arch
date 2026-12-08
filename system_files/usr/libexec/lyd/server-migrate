@@ -167,6 +167,11 @@ backup_server() {
     done < "$stopped_file"
 
     info "Copying Compose projects and standardized server folders"
+    if [[ -d "$ROOT/Pods" ]]; then
+        pods_resolved=$(realpath -e -- "$ROOT/Pods")
+        case "$destination/" in "$pods_resolved/"* ) die "backup destination is inside $ROOT/Pods." ;; esac
+        case "$pods_resolved/" in "$destination/"* ) die "$ROOT/Pods is inside the USB backup destination." ;; esac
+    fi
     copy_tree "$ROOT/Pods" "$stage/payload/lydsrv/Pods"
     for folder in "${STANDARD_FOLDERS[@]}"; do
         source="$ROOT/$folder"
@@ -189,6 +194,13 @@ backup_server() {
         elif [[ ! -d "$source" ]]; then
             printf 'Missing standardized folder: %s\n' "$source" >> "$stage/metadata/missing-folders.txt"
             continue
+        else
+            resolved=$(realpath -e -- "$source")
+            case "$destination/" in "$resolved/"* ) die "backup destination is inside standardized folder $source." ;; esac
+            case "$resolved/" in "$destination/"* ) die "standardized folder $source is inside the USB backup destination." ;; esac
+            if awk -v target="$source" '!/^[[:space:]]*#/ && $2==target {found=1} END {exit !found}' /etc/fstab; then
+                mountpoint -q "$source" || die "$source is configured as a filesystem mount but is not mounted."
+            fi
         fi
         copy_tree "$source" "$stage/payload/lydsrv/$folder"
     done
