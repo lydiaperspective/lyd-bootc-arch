@@ -54,6 +54,13 @@ verify_archive() {
         die "checksum file is missing: $checksum"
     fi
     tar -tzf "$archive" >/dev/null || die "backup archive cannot be listed."
+    local member normalized
+    while IFS= read -r member; do
+        [[ "$member" != /* ]] || die "backup contains an absolute archive path: $member"
+        normalized="${member#./}"
+        [[ "$normalized" != .. && "$normalized" != ../* && "$normalized" != */../* && "$normalized" != */.. ]] ||
+            die "backup contains a parent-directory archive path: $member"
+    done < <(tar -tzf "$archive")
 }
 copy_tree() {
     local source=$1 destination=$2
@@ -136,6 +143,8 @@ backup_server() {
     fi
     as_admin podman info --format json > "$stage/metadata/podman-info.json"
     cp -a /etc/fstab "$stage/metadata/fstab"
+    grep -E "^$ADMIN:" /etc/subuid > "$stage/metadata/admin-subuid.txt" 2>/dev/null || true
+    grep -E "^$ADMIN:" /etc/subgid > "$stage/metadata/admin-subgid.txt" 2>/dev/null || true
     printf 'Lyd Server migration backup\nCreated UTC: %s\nSource host: %s\nStorage administrator: %s\nSource UID:GID: %s:%s\n' \
         "$stamp" "$(hostname)" "$ADMIN" "$ADMIN_UID" "$ADMIN_GID" > "$stage/README.txt"
 
@@ -261,6 +270,17 @@ restore_server() {
     if [[ -f "$temp/metadata/payload.sha256" ]]; then
         (cd "$temp" && sha256sum -c metadata/payload.sha256) || die "payload checksum verification failed."
     fi
+    # Rootless Podman volume ownership depends on the user namespace mapping.
+    # Refuse a restore if the destination mapping differs rather than silently
+    # assigning container files to the wrong IDs.
+    local source_uidmap current_uidmap source_gidmap current_gidmap
+    source_uidmap=$(jq -S '.host.idMappings.uidmap // []' "$temp/metadata/podman-info.json")
+    source_gidmap=$(jq -S '.host.idMappings.gidmap // []' "$temp/metadata/podman-info.json")
+    current_info=$(as_admin podman info --format json)
+    current_uidmap=$(jq -S '.host.idMappings.uidmap // []' <<< "$current_info")
+    current_gidmap=$(jq -S '.host.idMappings.gidmap // []' <<< "$current_info")
+    [[ "$source_uidmap" == "$current_uidmap" && "$source_gidmap" == "$current_gidmap" ]] ||
+        die "rootless Podman UID/GID mappings differ from the source backup. Do not restore yet; matching mappings are required to preserve container file ownership."
 
     local folder path
     for folder in "${STANDARD_FOLDERS[@]}" Pods; do
