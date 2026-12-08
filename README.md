@@ -86,8 +86,9 @@ The backup stops rootless containers cleanly, copies Compose projects from
 `/var/lydsrv/Pods`, copies the standardized `Media`, `Pictures`, `Backups`,
 `Storage`, `Config` and `Fileshare` folders (including data stored behind
 Lyd-managed folder symlinks), archives every rootless Podman named volume,
-and saves rootless user container configuration, custom network definitions
-and enabled user services. It then verifies the archive and restarts the
+backs up any additional bind-mount sources referenced by containers, and saves
+rootless user container configuration, custom network definitions and enabled
+user services. It then verifies the archive and restarts the
 containers that were running before the backup. The backup is a copy; it does
 not remove source data.
 
