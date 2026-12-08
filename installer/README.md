@@ -11,9 +11,10 @@ just installer::vm-disk   # then boot the installed disk
 just installer::vm-clean  # remove the test disk, for a fresh install
 ```
 
-GitHub Actions also builds the ISO (`.github/workflows/iso.yml`): open the latest "Build installer
-ISO" run under the Actions tab and download `installer-iso`, a zip with the ISO and its checksum.
-It's kept for 30 days; "Run workflow" makes a fresh one.
+GitHub Actions also builds the ISO and publishes it under the repo's Releases
+(`.github/workflows/iso.yml`); "Run workflow" makes a fresh one. An ISO too big for one release file
+(2 GiB) is split: download every file into one folder and run `sh recombine.sh` (Linux, macOS) or
+`recombine.bat` (Windows).
 
 Run them from the repo root (inside `installer/`, `just` finds this folder's justfile on its own
 and doesn't know the `installer::` prefix: there it's just `just iso`).
