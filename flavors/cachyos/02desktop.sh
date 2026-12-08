@@ -57,7 +57,8 @@ pacman -S --noconfirm --needed \
     powerdevil \
     spectacle \
     tesseract-data-eng \
-    xsettingsd
+    xsettingsd \
+    discover
 
 # Common packages
 pacman -S --noconfirm --needed \
