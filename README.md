@@ -11,6 +11,8 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 - `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
 - `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an AMD FX-6300
   and a GTX 1060. Needs UEFI boot
+- `deck`: CachyOS Handheld for the Steam Deck: boots into Game Mode, with Plasma as Desktop Mode.
+  Installing replaces SteamOS, and needs a USB keyboard
 - `server`: headless, with Cockpit, firewalld and Podman Compose
 
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with

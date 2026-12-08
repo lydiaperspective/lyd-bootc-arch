@@ -46,6 +46,7 @@ ghcr=${ghcr,,}
         case "$flavor" in
             kde) title="KDE Plasma" ;;
             gnome) title="GNOME" ;;
+            deck) title="Steam Deck (CachyOS Handheld)" ;;
             server) title="Server (headless)" ;;
             cachyos) title="CachyOS KDE (FX-6300, GTX 10-series)" ;;
             *) title=${flavor^} ;;

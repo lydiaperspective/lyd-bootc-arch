@@ -7,25 +7,7 @@ set -ouex pipefail
 # cachyos-v3, -v4 or -znver4 repos here: their programs crash on this CPU.
 # GPU: the GTX 1060 (Pascal) is not supported by NVIDIA's drivers after the 580 series.
 
-# CachyOS repo and signing key, as in https://github.com/CachyOS/docker
-pacman-key --init
-pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
-pacman-key --lsign-key F3B607488DB35A47
-
-# CachyOS's pacman cuts off the network for install hooks, which the build container doesn't
-# allow: it then skips every hook (depmod among them) and still reports success
-sed -i 's|^\[options\]|[options]\nDisableSandboxNetwork|' /etc/pacman.conf
-grep -q '^DisableSandboxNetwork' /etc/pacman.conf
-
-# [cachyos] goes above [core], so its packages win over Arch's. The first install uses one mirror
-# directly: it brings the mirrorlist that the permanent entry includes
-add_repo() { sed -i "s|^\[core\]|[cachyos]\n$1\n\n[core]|" "$2"; }
-cp /etc/pacman.conf /tmp/pacman.conf
-add_repo 'Server = https://cdn77.cachyos.org/repo/$arch/$repo' /tmp/pacman.conf
-pacman --config /tmp/pacman.conf -Sy --noconfirm cachyos-keyring cachyos-mirrorlist cachyos-hooks
-add_repo 'Include = /etc/pacman.d/cachyos-mirrorlist' /etc/pacman.conf
-grep -q '^\[cachyos\]' /etc/pacman.conf
-pacman -Syu --noconfirm
+bash /ctx/apps/cachyos-repo.sh
 
 # LTS kernel with its prebuilt NVIDIA 580 module, in place of Arch's kernel
 pacman -S --noconfirm \
