@@ -9,5 +9,10 @@ pacman -S --noconfirm \
     lib32-gamemode \
     gamescope \
     pyside6
+
+# Install Flatpaks
+flatpak install flathub --noninteractive --assumeyes \
+    net.waterfox.waterfox \
+    it.mijorus.gearlever
     
     
