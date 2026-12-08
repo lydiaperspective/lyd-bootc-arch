@@ -217,6 +217,15 @@ backup_server() {
         [[ "$bind_source" == /* ]] || die "container bind mount is not an absolute path: $bind_source"
         [[ -e "$bind_source" ]] || die "container bind mount source is missing: $bind_source"
         resolved_bind=$(realpath -e -- "$bind_source") || die "cannot resolve container bind mount source: $bind_source"
+        already_in_standard_folder=0
+        for folder in "${STANDARD_FOLDERS[@]}"; do
+            standard_path="$ROOT/$folder"
+            if [[ -L "$standard_path" && -d "$standard_path" ]]; then
+                standard_real=$(realpath -e -- "$standard_path")
+                case "$resolved_bind" in "$standard_real"|"$standard_real/"*) already_in_standard_folder=1; break ;; esac
+            fi
+        done
+        (( already_in_standard_folder == 1 )) && continue
         case "$destination/" in "$resolved_bind/"* ) die "backup destination is inside container bind mount $bind_source." ;; esac
         case "$resolved_bind/" in "$destination/"* ) die "container bind mount $bind_source is inside the USB backup destination." ;; esac
         case "$resolved_bind" in
