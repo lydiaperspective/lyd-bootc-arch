@@ -35,6 +35,7 @@ pacman -S --noconfirm --needed \
     plasma-pa \
     plasma-systemmonitor \
     powerdevil \
+    power-profiles-daemon \
     spectacle \
     xdg-desktop-portal-kde \
     bluez \
@@ -44,6 +45,10 @@ pacman -S --noconfirm --needed \
     discover \
     flatpak-kcm
 
+# Install the Deck-only Gamescope updater and its Steam-launchable desktop entry.
+install -Dm755 /ctx/flavor/lyd-bootc-upgrade /usr/bin/lyd-bootc-upgrade
+install -Dm644 /ctx/flavor/lyd-bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
+
 # CachyOS defaults: fish as the shell for new users
 sed -i 's|^SHELL=.*|SHELL=/usr/bin/fish|' /etc/default/useradd
 
@@ -51,4 +56,5 @@ systemctl enable \
     plasmalogin.service \
     bluetooth.service \
     jupiter-fan-control.service \
-    steamos-manager.service
+    steamos-manager.service \
+    power-profiles-daemon.service
