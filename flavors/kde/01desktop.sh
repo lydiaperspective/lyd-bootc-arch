@@ -22,6 +22,13 @@ pacman -S --noconfirm \
     tuned \
     tuned-ppd
 
+# Bluetooth, with its System Settings page and tray applet
+pacman -S --noconfirm \
+    bluez \
+    bluez-utils \
+    bluedevil
+systemctl enable bluetooth.service
+
 # Login screen
 systemctl enable plasmalogin.service
 
