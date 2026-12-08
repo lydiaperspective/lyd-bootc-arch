@@ -4,10 +4,7 @@ set -ouex pipefail
 # Browser and gaming. cachyos-gaming-meta is left out: its Wine installs to /opt, which this
 # image throws away.
 pacman -S --noconfirm --needed \
-    firefox \
-    steam \
-    proton-cachyos-slr \
-    umu-launcher
+    steam 
 
 # Anything installed to /opt would silently be missing from the finished image
 if [[ -n "$(ls -A /opt 2>/dev/null)" ]]; then
