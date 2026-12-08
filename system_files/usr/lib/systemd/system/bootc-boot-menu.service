@@ -1,0 +1,13 @@
+[Unit]
+Description=Show the systemd-boot menu for bootc deployment selection
+Documentation=man:bootctl(1)
+ConditionPathExists=/sys/firmware/efi/efivars
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bootctl set-timeout 5s
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
