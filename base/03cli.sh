@@ -9,7 +9,7 @@ pacman -S --noconfirm \
     toolbox \
     just \
     tmux \
-    yt-dlp \
+    github-cli \
     traceroute \
     nmap \
     htop \
