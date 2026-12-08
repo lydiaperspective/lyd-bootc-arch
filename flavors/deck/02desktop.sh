@@ -48,9 +48,9 @@ pacman -S --noconfirm --needed \
 # Install the Deck-only Flatpaks. flatpak-setup.timer installs these after first boot.
 install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks
 
-# Install the Deck-only Gamescope updater and its Steam-launchable desktop entry.
-install -Dm755 /ctx/flavor/lyd-bootc-upgrade /usr/bin/lyd-bootc-upgrade
-install -Dm644 /ctx/flavor/lyd-bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
+# Install the shared bootc updater and KDE application-menu shortcut.
+install -Dm755 /usr/share/lyd/bootc-upgrade /usr/libexec/lyd-bootc-upgrade
+install -Dm644 /usr/share/lyd/bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
 
 # CachyOS defaults: fish as the shell for new users
 sed -i 's|^SHELL=.*|SHELL=/usr/bin/fish|' /etc/default/useradd
