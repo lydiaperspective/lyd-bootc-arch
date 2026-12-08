@@ -23,5 +23,6 @@ echo 'd /var/lib/libvirt/images 0711 root root -' > /usr/lib/tmpfiles.d/libvirt-
 mkdir -p /etc/libvirt/qemu/networks/autostart
 ln -s ../default.xml /etc/libvirt/qemu/networks/autostart/default.xml
 
-# libvirtd starts when something connects to it, and at boot to bring up the network
+# Start the modular QEMU and virtual network daemons on demand; the network daemon
+# activates the default NAT network from the autostart configuration above.
 systemctl enable virtqemud.socket virtnetworkd.socket
