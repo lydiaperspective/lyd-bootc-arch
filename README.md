@@ -99,14 +99,18 @@ Compose projects. It also checks that the rootless Podman UID/GID mappings
 match the source, because those mappings affect ownership inside containers.
 The USB backup is never deleted by restore.
 
-**Important:** this workflow migrates rootless Podman Compose projects. It
+****Important:** this workflow migrates rootless Podman Compose projects. It
 records metadata for standalone containers but does not automatically recreate
-them; convert those to Compose projects before relying on this workflow as a
-complete migration. External disks are backed up by copying the data in the
-standardized folders; their mount configuration must be set up again on the
-new installation. Keep the old server and backup until every restored service
-has been checked. Store the USB backup securely because Compose environment
-files and container configuration can contain credentials.
+them. Podman-managed secret objects and local image layers are not exported;
+recreate secret objects from their original secure source and make locally-only
+images available to the new host before restoring. External disks are backed up
+by copying the data in the standardized folders; their mount configuration must
+be set up again on the new installation. Additional bind-mount data is restored
+to its original host path when that path is absent or empty; conflicts are saved
+under `/var/lydsrv/Backups/lyd-migration-conflicts/` for manual review rather
+than overwriting the new installation. Keep the old server and backup until
+every restored service has been checked. Store the USB backup securely because
+Compose environment files and container configuration can contain credentials.
 
 - `lyd setup server`: keeps your containers and services running after you log out
   (`loginctl enable-linger`)
