@@ -15,6 +15,10 @@ pacman -S --noconfirm \
     jq \
     rsync
 
+# Validate the migration command at image-build time; it is installed by system_files/.
+bash -n /usr/bin/lyd
+bash -n /usr/libexec/lyd/server-migrate
+
 # Open to the network: SSH (already in the default zone), Cockpit, and mDNS for <name>.local
 firewall-offline-cmd --zone=public --add-service=cockpit --add-service=mdns
 

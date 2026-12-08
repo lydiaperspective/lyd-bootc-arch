@@ -1,0 +1,792 @@
+#!/usr/bin/env bash
+# Full Lyd Server migration backup and restore.
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+readonly ROOT=/var/lydsrv
+readonly STATE=/var/lib/lyd
+readonly ADMIN_FILE=$STATE/admin-user
+readonly STANDARD_FOLDERS=(Media Pictures Backups Storage Config Fileshare)
+readonly COMPOSE_NAMES=(compose.yaml compose.yml docker-compose.yaml docker-compose.yml)
+
+die() { printf 'lyd server: %s\n' "$*" >&2; exit 1; }
+info() { printf '\n==> %s\n' "$*"; }
+need_root() { (( EUID == 0 )) || die "run this command with sudo."; }
+need_cmd() { command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"; }
+confirm() {
+    local answer
+    read -r -p "$1 [y/N] " answer
+    [[ "$answer" =~ ^[Yy]$ ]]
+}
+load_admin() {
+    [[ -s "$ADMIN_FILE" ]] || die "server storage is not initialized ($ADMIN_FILE is missing)."
+    ADMIN=$(<"$ADMIN_FILE")
+    id "$ADMIN" >/dev/null 2>&1 || die "recorded storage administrator '$ADMIN' does not exist."
+    ADMIN_UID=$(id -u "$ADMIN")
+    ADMIN_GID=$(id -g "$ADMIN")
+    ADMIN_HOME=$(getent passwd "$ADMIN" | cut -d: -f6)
+    [[ -n "$ADMIN_HOME" && -d "$ADMIN_HOME" ]] || die "could not locate home directory for $ADMIN."
+    export ADMIN ADMIN_UID ADMIN_GID ADMIN_HOME
+}
+as_admin() {
+    runuser -u "$ADMIN" -- env HOME="$ADMIN_HOME" USER="$ADMIN" LOGNAME="$ADMIN" \
+        XDG_RUNTIME_DIR="/run/user/$ADMIN_UID" "$@"
+}
+select_backup() {
+    local input=$1
+    if [[ -d "$input" ]]; then
+        local latest
+        latest=$(find "$input" -maxdepth 2 -type f -name 'lyd-server-*.tar.gz' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-)
+        [[ -n "$latest" ]] || die "no Lyd server backup archive found under $input."
+        printf '%s\n' "$latest"
+    else
+        [[ -f "$input" ]] || die "backup archive does not exist: $input"
+        printf '%s\n' "$input"
+    fi
+}
+verify_archive() {
+    local archive=$1 checksum="${1}.sha256"
+    need_cmd gzip
+    gzip -t -- "$archive" || die "backup archive failed gzip integrity check."
+    if [[ -f "$checksum" ]]; then
+        (cd "$(dirname "$archive")" && sha256sum -c "$(basename "$checksum")") || die "backup checksum verification failed."
+    else
+        die "checksum file is missing: $checksum"
+    fi
+    tar -tzf "$archive" >/dev/null || die "backup archive cannot be listed."
+    local member normalized
+    while IFS= read -r member; do
+        [[ "$member" != /* ]] || die "backup contains an absolute archive path: $member"
+        normalized="${member#./}"
+        [[ "$normalized" != .. && "$normalized" != ../* && "$normalized" != */../* && "$normalized" != */.. ]] ||
+            die "backup contains a parent-directory archive path: $member"
+    done < <(tar -tzf "$archive")
+}
+copy_tree() {
+    local source=$1 destination=$2
+    [[ -d "$source" ]] || return 0
+    install -d -m 0755 "$destination"
+    rsync -aHAXL --numeric-ids --human-readable --info=progress2 "$source/" "$destination/"
+}
+compose_files() {
+    local root=$1 name
+    for name in "${COMPOSE_NAMES[@]}"; do
+        find "$root" -type f -name "$name" -print
+    done | sort -u
+}
+backup_server() {
+    need_root
+    load_admin
+    need_cmd rsync; need_cmd podman; need_cmd jq; need_cmd tar; need_cmd sha256sum; need_cmd runuser
+    if [[ -n "$(podman ps -aq)" ]]; then
+        die "rootful Podman containers were found. This migration currently handles the Lyd storage administrator's rootless Podman environment only; migrate rootful containers separately before proceeding."
+    fi
+    [[ $# -eq 1 ]] || die "usage: sudo lyd server backup <mounted-usb-mountpoint>"
+    local destination
+    destination=$(realpath -e -- "$1") || die "backup destination does not exist."
+    [[ -d "$destination" ]] || die "backup destination must be a directory."
+    mountpoint -q "$destination" || die "$destination is not a mount point. Mount the USB drive first."
+    [[ -w "$destination" ]] || die "backup destination is not writable."
+    [[ "$destination" != "$ROOT" && "$destination" != "$ADMIN_HOME" ]] || die "refusing to use a system data directory as the backup destination."
+
+    local backup_dir="$destination/lyd-server-backups"
+    install -d -m 0700 "$backup_dir"
+    local stamp archive stage
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)-${BASHPID}"
+    archive="$backup_dir/lyd-server-$stamp.tar.gz"
+    stage=$(mktemp -d "$backup_dir/.staging-$stamp.XXXXXX")
+    local stopped_file="$stage/metadata/containers-were-running.txt"
+    local stopped=() restart_needed=1 backup_ok=0
+    install -d "$stage/payload/lydsrv" "$stage/payload/podman-volumes" "$stage/payload/user-config" "$stage/metadata"
+
+    restart_original() {
+        local id
+        (( restart_needed == 1 )) || return 0
+        for id in "${stopped[@]}"; do
+            as_admin podman start "$id" >/dev/null 2>&1 || printf 'WARNING: could not restart original container %s\n' "$id" >&2
+        done
+        restart_needed=0
+    }
+    cleanup() {
+        local status=$?
+        restart_original
+        if (( backup_ok == 0 )); then
+            rm -rf -- "$stage"
+            rm -f -- "$archive.tmp"
+            [[ ! -e "$archive" ]] || rm -f -- "$archive" "${archive}.sha256"
+        fi
+        exit "$status"
+    }
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    info "Inspecting rootless Podman containers and volumes for $ADMIN"
+    as_admin podman ps -aq > "$stage/metadata/container-ids.txt"
+    as_admin podman ps -q > "$stopped_file"
+    mapfile -t all_container_ids < "$stage/metadata/container-ids.txt"
+    if (("${#all_container_ids[@]}" > 0)); then
+        as_admin podman inspect "${all_container_ids[@]}" > "$stage/metadata/containers.json"
+    else
+        printf '[]\n' > "$stage/metadata/containers.json"
+    fi
+    as_admin podman volume ls -q > "$stage/metadata/volume-names.txt"
+    if [[ -s "$stage/metadata/volume-names.txt" ]]; then
+        mapfile -t volume_names < "$stage/metadata/volume-names.txt"
+        as_admin podman volume inspect "${volume_names[@]}" > "$stage/metadata/volumes.json"
+    else
+        printf '[]\n' > "$stage/metadata/volumes.json"
+    fi
+    as_admin podman network ls -q > "$stage/metadata/network-ids.txt"
+    if [[ -s "$stage/metadata/network-ids.txt" ]]; then
+        mapfile -t network_ids < "$stage/metadata/network-ids.txt"
+        as_admin podman network inspect "${network_ids[@]}" > "$stage/metadata/networks.json"
+    else
+        printf '[]\n' > "$stage/metadata/networks.json"
+    fi
+    as_admin podman info --format json > "$stage/metadata/podman-info.json"
+    cp -a /etc/fstab "$stage/metadata/fstab"
+    grep -E "^$ADMIN:" /etc/subuid > "$stage/metadata/admin-subuid.txt" 2>/dev/null || true
+    grep -E "^$ADMIN:" /etc/subgid > "$stage/metadata/admin-subgid.txt" 2>/dev/null || true
+    printf 'Lyd Server migration backup\nCreated UTC: %s\nSource host: %s\nStorage administrator: %s\nSource UID:GID: %s:%s\n' \
+        "$stamp" "$(hostname)" "$ADMIN" "$ADMIN_UID" "$ADMIN_GID" > "$stage/README.txt"
+
+    # Capture whether containers are Compose-managed. Their definitions are in Pods;
+    # inspect metadata is retained for audit and recovery of unusual setups.
+    jq -r '.[] | select((.Config.Labels["com.docker.compose.project"] // .Config.Labels["io.podman.compose.project"] // "") == "") | .Name' \
+        "$stage/metadata/containers.json" > "$stage/metadata/non-compose-containers.txt"
+    if [[ -s "$stage/metadata/non-compose-containers.txt" ]]; then
+        printf '\nNOTICE: standalone/non-Compose containers were found. Their inspect metadata and all discovered named volumes are included, but this restore workflow recreates Compose projects only. Review metadata/non-compose-containers.txt before retiring the source host.\n' >> "$stage/README.txt"
+    fi
+
+    info "Stopping running rootless containers cleanly"
+    while IFS= read -r id; do
+        [[ -n "$id" ]] || continue
+        as_admin podman stop --time 90 "$id" >/dev/null
+        stopped+=("$id")
+    done < "$stopped_file"
+
+    info "Copying Compose projects and standardized server folders"
+    if [[ -d "$ROOT/Pods" ]]; then
+        pods_resolved=$(realpath -e -- "$ROOT/Pods")
+        case "$destination/" in "$pods_resolved/"* ) die "backup destination is inside $ROOT/Pods." ;; esac
+        case "$pods_resolved/" in "$destination/"* ) die "$ROOT/Pods is inside the USB backup destination." ;; esac
+    fi
+    copy_tree "$ROOT/Pods" "$stage/payload/lydsrv/Pods"
+    for folder in "${STANDARD_FOLDERS[@]}"; do
+        source="$ROOT/$folder"
+        if [[ -L "$source" ]]; then
+            [[ -d "$source" ]] || die "$source is a broken symlink."
+            resolved=$(realpath -e -- "$source")
+            case "$destination/" in "$resolved/"* ) die "backup destination is inside standardized folder $source." ;; esac
+            case "$resolved/" in "$destination/"* ) die "standardized folder $source is inside the USB backup destination." ;; esac
+            # If the standardized folder is on a Lyd-managed external disk,
+            # require that disk to be mounted; never back up its empty mountpoint.
+            case "$resolved" in
+                "$ROOT/Mnt/"*)
+                    relative="${resolved#"$ROOT/Mnt/"}"
+                    drive_name="${relative%%/*}"
+                    drive_root="$ROOT/Mnt/$drive_name"
+                    mountpoint -q "$drive_root" || die "$source points into $drive_root, but that drive is not mounted."
+                    ;;
+            esac
+            printf '%s -> %s\n' "$source" "$resolved" >> "$stage/metadata/storage-links.txt"
+        elif [[ ! -d "$source" ]]; then
+            printf 'Missing standardized folder: %s\n' "$source" >> "$stage/metadata/missing-folders.txt"
+            continue
+        else
+            resolved=$(realpath -e -- "$source")
+            case "$destination/" in "$resolved/"* ) die "backup destination is inside standardized folder $source." ;; esac
+            case "$resolved/" in "$destination/"* ) die "standardized folder $source is inside the USB backup destination." ;; esac
+            if awk -v target="$source" '!/^[[:space:]]*#/ && $2==target {found=1} END {exit !found}' /etc/fstab; then
+                mountpoint -q "$source" || die "$source is configured as a filesystem mount but is not mounted."
+            fi
+        fi
+        copy_tree "$source" "$stage/payload/lydsrv/$folder"
+    done
+
+    # Back up every additional bind-mount source referenced by a container.
+    # Standardized folders and Pods were already copied above.
+    : > "$stage/metadata/bind-mounts.tsv"
+    : > "$stage/metadata/skipped-runtime-bind-mounts.txt"
+    while IFS= read -r bind_source; do
+        [[ -n "$bind_source" ]] || continue
+        case "$bind_source" in
+            "$ROOT/Pods"|"$ROOT/Pods/"*|"$ROOT/Media"|"$ROOT/Media/"*|"$ROOT/Pictures"|"$ROOT/Pictures/"*|"$ROOT/Backups"|"$ROOT/Backups/"*|"$ROOT/Storage"|"$ROOT/Storage/"*|"$ROOT/Config"|"$ROOT/Config/"*|"$ROOT/Fileshare"|"$ROOT/Fileshare/"*) continue ;;
+        esac
+        [[ "$bind_source" == /* ]] || die "container bind mount is not an absolute path: $bind_source"
+        [[ -e "$bind_source" ]] || die "container bind mount source is missing: $bind_source"
+        resolved_bind=$(realpath -e -- "$bind_source") || die "cannot resolve container bind mount source: $bind_source"
+        [[ "$resolved_bind" != "/" ]] || die "container bind mount source '/' is too broad to migrate safely."
+        already_in_standard_folder=0
+        for folder in "${STANDARD_FOLDERS[@]}"; do
+            standard_path="$ROOT/$folder"
+            if [[ -L "$standard_path" && -d "$standard_path" ]]; then
+                standard_real=$(realpath -e -- "$standard_path")
+                case "$resolved_bind" in "$standard_real"|"$standard_real/"*) already_in_standard_folder=1; break ;; esac
+            fi
+        done
+        (( already_in_standard_folder == 1 )) && continue
+        case "$destination/" in "$resolved_bind/"* ) die "backup destination is inside container bind mount $bind_source." ;; esac
+        case "$resolved_bind/" in "$destination/"* ) die "container bind mount $bind_source is inside the USB backup destination." ;; esac
+        case "$resolved_bind" in
+            /dev/*|/proc/*|/sys/*|/run/*)
+                printf '%s (runtime path; recreated by the host or service)\n' "$bind_source" >> "$stage/metadata/skipped-runtime-bind-mounts.txt"
+                continue
+                ;;
+        esac
+        if [[ -S "$resolved_bind" || -p "$resolved_bind" || -b "$resolved_bind" || -c "$resolved_bind" ]]; then
+            printf '%s (socket/FIFO; recreated by the host or service)\n' "$bind_source" >> "$stage/metadata/skipped-runtime-bind-mounts.txt"
+            continue
+        fi
+        case "$resolved_bind" in
+            "$ROOT/Mnt/"*)
+                relative="${resolved_bind#"$ROOT/Mnt/"}"
+                drive_name="${relative%%/*}"
+                drive_root="$ROOT/Mnt/$drive_name"
+                mountpoint -q "$drive_root" || die "container bind mount $bind_source points into $drive_root, but that drive is not mounted."
+                ;;
+        esac
+        bind_relative="${resolved_bind#/}"
+        bind_destination="$stage/payload/host-bind-mounts/$bind_relative"
+        if [[ -d "$bind_source" ]]; then
+            install -d "$bind_destination"
+            rsync -aHAXL --numeric-ids --human-readable --info=progress2 "$bind_source/" "$bind_destination/"
+            bind_type=directory
+        else
+            install -d "$(dirname "$bind_destination")"
+            rsync -aHAXL --numeric-ids "$bind_source" "$bind_destination"
+            bind_type=file
+        fi
+        printf '%s\t%s\t%s\n' "$bind_source" "$bind_relative" "$bind_type" >> "$stage/metadata/bind-mounts.tsv"
+    done < <(jq -r '[.[] | .Mounts[]? | select(.Type == "bind") | .Source] | unique[]' "$stage/metadata/containers.json")
+
+    # Preserve rootless Quadlet and user systemd definitions; these can be used
+    # alongside Compose projects on the destination host.
+    copy_tree "$ADMIN_HOME/.config/containers/systemd" "$stage/payload/user-config/containers-systemd"
+    copy_tree "$ADMIN_HOME/.config/systemd/user" "$stage/payload/user-config/systemd-user"
+    if [[ -d "$ADMIN_HOME/.config/containers" ]]; then
+        install -d "$stage/payload/user-config/containers"
+        rsync -aHAX --numeric-ids "$ADMIN_HOME/.config/containers/" "$stage/payload/user-config/containers/"
+    fi
+    as_admin systemctl --user list-unit-files --state=enabled --no-legend 2>/dev/null \
+        | awk '{print $1}' > "$stage/metadata/enabled-user-units.txt" || true
+
+    info "Backing up every rootless Podman named volume"
+    while IFS= read -r volume; do
+        [[ -n "$volume" ]] || continue
+        mountpoint=$(as_admin podman volume inspect --format '{{.Mountpoint}}' "$volume")
+        [[ -d "$mountpoint" ]] || die "volume $volume has no accessible mountpoint: $mountpoint"
+        tar --numeric-owner --acls --xattrs -C "$mountpoint" -czf "$stage/payload/podman-volumes/$volume.tar.gz" .
+    done < "$stage/metadata/volume-names.txt"
+
+    info "Writing backup manifest"
+    {
+        printf 'format_version=1\ncreated_utc=%s\nsource_host=%s\nsource_admin=%s\nsource_uid=%s\nsource_gid=%s\n' \
+            "$stamp" "$(hostname)" "$ADMIN" "$ADMIN_UID" "$ADMIN_GID"
+        printf 'standard_folders=%s\n' "${STANDARD_FOLDERS[*]}"
+        printf 'named_volume_count=%s\n' "$(wc -l < "$stage/metadata/volume-names.txt")"
+        printf 'container_count=%s\n' "$(wc -l < "$stage/metadata/container-ids.txt")"
+    } > "$stage/manifest"
+    (cd "$stage" && find payload -type f -print0 | sort -z | xargs -0 -r sha256sum > metadata/payload.sha256)
+
+    info "Creating compressed archive on the USB drive"
+    tar --acls --xattrs -C "$stage" -czf "$archive.tmp" .
+    mv -- "$archive.tmp" "$archive"
+    chmod 0600 "$archive"
+    (cd "$backup_dir" && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
+    chmod 0600 "$archive.sha256"
+    gzip -t "$archive"
+    (cd "$backup_dir" && sha256sum -c "$(basename "$archive").sha256")
+    backup_ok=1
+    restart_original
+    trap - EXIT INT TERM
+    rm -rf -- "$stage"
+    printf '\nBackup completed and verified:\n  %s\n  %s.sha256\n' "$archive" "$archive"
+    if [[ -s "$backup_dir/$(basename "$archive")" ]]; then
+        printf 'Containers that were running have been started again.\n'
+    fi
+    if [[ -s "$backup_dir/$(basename "$archive")" ]]; then
+        printf 'Keep the source server intact until the restored services have been tested.\n'
+    fi
+}
+
+inspect_backup() {
+    local archive=$1 temp
+    verify_archive "$archive"
+    temp=$(mktemp -d)
+    trap 'rm -rf -- "$temp"' RETURN
+    tar -xzf "$archive" -C "$temp" ./README.txt ./manifest ./metadata/non-compose-containers.txt ./metadata/volume-names.txt 2>/dev/null || true
+    [[ -f "$temp/README.txt" ]] && cat "$temp/README.txt"
+    [[ -f "$temp/manifest" ]] && { echo; cat "$temp/manifest"; }
+    if [[ -s "$temp/metadata/volume-names.txt" ]]; then
+        printf '\nNamed volumes:\n'; cat "$temp/metadata/volume-names.txt"
+    fi
+    if [[ -s "$temp/metadata/non-compose-containers.txt" ]]; then
+        printf '\nStandalone containers (not auto-recreated):\n'; cat "$temp/metadata/non-compose-containers.txt"
+    fi
+    rm -rf "$temp"
+}
+
+restore_server() {
+    need_root
+    load_admin
+    need_cmd rsync; need_cmd podman; need_cmd jq; need_cmd tar; need_cmd runuser
+    [[ $# -eq 1 ]] || die "usage: sudo lyd server restore <backup-file-or-usb-mountpoint>"
+    local archive
+    archive=$(select_backup "$1")
+    verify_archive "$archive"
+    local temp
+    temp=$(mktemp -d /var/tmp/lyd-restore.XXXXXX)
+    trap 'rm -rf -- "$temp"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    info "Validating backup and preparing restore plan"
+    tar -xzf "$archive" -C "$temp"
+    [[ -f "$temp/manifest" && -d "$temp/payload/lydsrv" && -d "$temp/payload/podman-volumes" ]] || die "backup does not contain the expected Lyd migration structure."
+    [[ $(grep -c '^format_version=1$' "$temp/manifest" || true) -eq 1 ]] || die "unsupported or invalid backup format."
+    if [[ -f "$temp/metadata/payload.sha256" ]]; then
+        (cd "$temp" && sha256sum -c metadata/payload.sha256) || die "payload checksum verification failed."
+    fi
+    # Rootless Podman volume ownership depends on the user namespace mapping.
+    # Refuse a restore if the destination mapping differs rather than silently
+    # assigning container files to the wrong IDs.
+    local source_uidmap current_uidmap source_gidmap current_gidmap
+    source_uidmap=$(jq -S '.host.idMappings.uidmap // []' "$temp/metadata/podman-info.json")
+    source_gidmap=$(jq -S '.host.idMappings.gidmap // []' "$temp/metadata/podman-info.json")
+    current_info=$(as_admin podman info --format json)
+    current_uidmap=$(jq -S '.host.idMappings.uidmap // []' <<< "$current_info")
+    current_gidmap=$(jq -S '.host.idMappings.gidmap // []' <<< "$current_info")
+    [[ "$source_uidmap" == "$current_uidmap" && "$source_gidmap" == "$current_gidmap" ]] ||
+        die "rootless Podman UID/GID mappings differ from the source backup. Do not restore yet; matching mappings are required to preserve container file ownership."
+
+    local folder path
+    for folder in "${STANDARD_FOLDERS[@]}" Pods; do
+        path="$ROOT/$folder"
+        if [[ -L "$path" ]]; then die "$path is a symlink. Restore requires the default Lyd storage directory; mount and configure external drives after restore."; fi
+        if [[ -d "$path" ]] && find "$path" -mindepth 1 -print -quit | grep -q .; then
+            die "$path is not empty. Restore will not overwrite existing data."
+        fi
+    done
+    if [[ -n "$(podman ps -aq)" ]]; then
+        die "rootful Podman containers were found on the destination. This migration only restores the rootless server administrator's Podman environment."
+    fi
+    if [[ -n "$(as_admin podman ps -aq)" ]]; then
+        die "the destination has existing rootless Podman containers. Remove or migrate them separately before restoring."
+    fi
+    while IFS= read -r existing_volume; do
+        [[ -n "$existing_volume" ]] || continue
+        if as_admin podman volume exists "$existing_volume"; then
+            die "volume '$existing_volume' already exists on the destination. Restore requires empty rootless Podman volume storage."
+        fi
+    done < "$temp/metadata/volume-names.txt"
+
+    echo "Backup:       $archive"
+    echo "Destination:  $ROOT"
+    echo "Admin user:   $ADMIN (UID $ADMIN_UID)"
+    echo "Compose files:"
+    mapfile -t files < <(compose_files "$temp/payload/lydsrv/Pods")
+    if (("${#files[@]}" == 0)); then
+        echo "  (none found)"
+    else
+        printf '  %s\n' "${files[@]#"$temp/payload/lydsrv/"}"
+    fi
+    echo "Named volumes:"
+    if [[ -s "$temp/metadata/volume-names.txt" ]]; then sed 's/^/  /' "$temp/metadata/volume-names.txt"; else echo "  (none)"; fi
+    if [[ -s "$temp/metadata/bind-mounts.tsv" ]]; then
+        echo "Additional host bind mounts:"
+        cut -f1 "$temp/metadata/bind-mounts.tsv" | sed 's/^/  /'
+    fi
+    if [[ -s "$temp/metadata/skipped-runtime-bind-mounts.txt" ]]; then
+        echo "Runtime bind mounts skipped (recreated by host/services):"
+        sed 's/^/  /' "$temp/metadata/skipped-runtime-bind-mounts.txt"
+    fi
+    if [[ -s "$temp/metadata/non-compose-containers.txt" ]]; then
+        echo
+        echo "WARNING: this backup also contains standalone containers. They are not automatically recreated:"
+        cat "$temp/metadata/non-compose-containers.txt"
+    fi
+    echo
+    echo "Restore copies files and volume data into the new installation. It does not delete anything from the USB backup."
+    confirm "Proceed with restoring this server backup?" || { echo "Restore cancelled."; return 0; }
+
+    info "Restoring standardized folders and Compose projects"
+    install -d -o "$ADMIN_UID" -g "$ADMIN_GID" -m 2775 "$ROOT"
+    for folder in "${STANDARD_FOLDERS[@]}" Pods; do
+        if [[ -d "$temp/payload/lydsrv/$folder" ]]; then
+            install -d -o "$ADMIN_UID" -g "$ADMIN_GID" -m 2775 "$ROOT/$folder"
+            rsync -aHAX --numeric-ids "$temp/payload/lydsrv/$folder/" "$ROOT/$folder/"
+        fi
+    done
+    chown "$ADMIN_UID:$ADMIN_GID" "$ROOT/Pods"
+    # Restore additional bind mounts outside the standardized Lyd folders.
+    # Never overwrite non-empty host paths: keep conflicting files under Backups
+    # for manual review rather than clobbering the fresh installation.
+    if [[ -s "$temp/metadata/bind-mounts.tsv" ]]; then
+        while IFS=
+            bind_destination="$original_path"
+            if [[ -e "$bind_destination" || -L "$bind_destination" ]]; then
+                if [[ -d "$bind_destination" && ! -L "$bind_destination" ]] && [[ -z "$(find "$bind_destination" -mindepth 1 -print -quit)" ]]; then
+                    :
+                else
+                    conflict="$ROOT/Backups/lyd-migration-conflicts/$relative_path"
+                    install -d "$(dirname "$conflict")"
+                    if [[ "$bind_type" == directory ]]; then
+                        install -d "$conflict"
+                        rsync -aHAX --numeric-ids "$bind_source/" "$conflict/"
+                    else
+                        rsync -aHAX --numeric-ids "$bind_source" "$conflict"
+                    fi
+                    printf 'WARNING: %s already exists and was not overwritten. Backup copy saved to %s\n' "$bind_destination" "$conflict" >&2
+                    continue
+                fi
+            fi
+            if [[ "$bind_type" == directory ]]; then
+                install -d "$bind_destination"
+                rsync -aHAX --numeric-ids "$bind_source/" "$bind_destination/"
+            else
+                install -d "$(dirname "$bind_destination")"
+                rsync -aHAX --numeric-ids "$bind_source" "$bind_destination"
+            fi
+        done < "$temp/metadata/bind-mounts.tsv"
+    fi
+
+    if [[ -d "$temp/payload/user-config/containers-systemd" ]]; then
+        install -d -o "$ADMIN_UID" -g "$ADMIN_GID" "$ADMIN_HOME/.config/containers/systemd"
+        rsync -aHAX --numeric-ids "$temp/payload/user-config/containers-systemd/" "$ADMIN_HOME/.config/containers/systemd/"
+    fi
+    if [[ -d "$temp/payload/user-config/systemd-user" ]]; then
+        install -d -o "$ADMIN_UID" -g "$ADMIN_GID" "$ADMIN_HOME/.config/systemd/user"
+        rsync -aHAX --numeric-ids "$temp/payload/user-config/systemd-user/" "$ADMIN_HOME/.config/systemd/user/"
+    fi
+    if [[ -d "$temp/payload/user-config/containers" ]]; then
+        install -d -o "$ADMIN_UID" -g "$ADMIN_GID" "$ADMIN_HOME/.config/containers"
+        rsync -aHAX --numeric-ids "$temp/payload/user-config/containers/" "$ADMIN_HOME/.config/containers/"
+        chown -R "$ADMIN_UID:$ADMIN_GID" "$ADMIN_HOME/.config/containers"
+    fi
+
+    info "Recreating rootless Podman named volumes and restoring their contents"
+    while IFS= read -r volume; do
+        [[ -n "$volume" ]] || continue
+        if as_admin podman volume exists "$volume"; then
+            die "volume '$volume' already exists on the destination; refusing to overwrite it."
+        fi
+        volume_json=$(jq -c --arg name "$volume" '.[] | select(.Name == $name)' "$temp/metadata/volumes.json")
+        [[ -n "$volume_json" ]] || die "volume metadata for '$volume' is missing from the backup."
+        volume_driver=$(jq -r '.Driver // "local"' <<< "$volume_json")
+        volume_args=(--driver "$volume_driver")
+        while IFS= read -r pair; do volume_args+=(--opt "$pair"); done < <(jq -r '(.Options // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$volume_json")
+        while IFS= read -r pair; do volume_args+=(--label "$pair"); done < <(jq -r '(.Labels // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$volume_json")
+        as_admin podman volume create "${volume_args[@]}" "$volume" >/dev/null
+        mountpoint=$(as_admin podman volume inspect --format '{{.Mountpoint}}' "$volume")
+        [[ -d "$mountpoint" ]] || die "new volume $volume has no accessible mountpoint."
+        volume_archive="$temp/payload/podman-volumes/$volume.tar.gz"
+        [[ -f "$volume_archive" ]] || die "volume data archive is missing for $volume."
+        while IFS= read -r member; do
+            [[ "$member" != /* ]] || die "volume $volume archive contains an absolute path."
+            normalized="${member#./}"
+            [[ "$normalized" != .. && "$normalized" != ../* && "$normalized" != */../* && "$normalized" != */.. ]] ||
+                die "volume $volume archive contains a parent-directory path."
+        done < <(tar -tzf "$volume_archive")
+        tar --numeric-owner --same-owner --same-permissions --acls --xattrs -xzf "$volume_archive" -C "$mountpoint"
+    done < "$temp/metadata/volume-names.txt"
+
+    info "Restoring custom rootless Podman networks"
+    if [[ -s "$temp/metadata/networks.json" ]]; then
+        while IFS= read -r network_json; do
+            name=$(jq -r '.name' <<< "$network_json")
+            case "$name" in podman|bridge|host|none) continue ;; esac
+            # Compose-managed networks are recreated by podman-compose below.
+            if [[ -n $(jq -r '.labels["com.docker.compose.project"] // .labels["io.podman.compose.project"] // empty' <<< "$network_json") ]]; then
+                continue
+            fi
+            as_admin podman network exists "$name" && continue
+            driver=$(jq -r '.driver // "bridge"' <<< "$network_json")
+            network_args=(--driver "$driver")
+            subnet=$(jq -r '.subnets[0].subnet // empty' <<< "$network_json")
+            gateway=$(jq -r '.subnets[0].gateway // empty' <<< "$network_json")
+            [[ -z "$subnet" ]] || network_args+=(--subnet "$subnet")
+            [[ -z "$gateway" ]] || network_args+=(--gateway "$gateway")
+            [[ $(jq -r '.internal // false' <<< "$network_json") == true ]] && network_args+=(--internal)
+            [[ $(jq -r '.ipv6_enabled // false' <<< "$network_json") == true ]] && network_args+=(--ipv6)
+            [[ $(jq -r '.dns_enabled // true' <<< "$network_json") == true ]] || network_args+=(--disable-dns)
+            while IFS= read -r pair; do network_args+=(--label "$pair"); done < <(jq -r '(.labels // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$network_json")
+            while IFS= read -r pair; do network_args+=(--opt "$pair"); done < <(jq -r '(.options // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$network_json")
+            as_admin podman network create "${network_args[@]}" "$name" >/dev/null || {
+                printf 'WARNING: could not recreate Podman network %s. Review metadata/networks.json.\n' "$name" >&2
+            }
+        done < <(jq -c '.[]' "$temp/metadata/networks.json")
+    fi
+
+    info "Restoring user service definitions"
+    chown -R "$ADMIN_UID:$ADMIN_GID" "$ADMIN_HOME/.config/containers" "$ADMIN_HOME/.config/systemd" 2>/dev/null || true
+    as_admin systemctl --user daemon-reload 2>/dev/null || true
+    if [[ -s "$temp/metadata/enabled-user-units.txt" ]]; then
+        while IFS= read -r unit; do
+            [[ -n "$unit" ]] || continue
+            as_admin systemctl --user enable --now "$unit" || {
+                printf 'WARNING: could not enable user unit %s. Review it manually.\n' "$unit" >&2
+            }
+        done < "$temp/metadata/enabled-user-units.txt"
+    fi
+
+    info "Starting Compose projects"
+    mapfile -t files < <(compose_files "$ROOT/Pods")
+    local compose_file project_dir
+    declare -A started_projects=()
+    for compose_file in "${files[@]}"; do
+        project_dir=$(dirname "$compose_file")
+        [[ -n "${started_projects[$project_dir]:-}" ]] && continue
+        started_projects["$project_dir"]=1
+        printf 'Starting Compose project in %s\n' "$project_dir"
+        # Let podman-compose discover its default file and any override files.
+        (cd "$project_dir" && as_admin podman-compose up -d) || {
+            printf 'WARNING: failed to start project in %s. Its files and data remain restored; fix the issue and run podman-compose up -d in that directory.\n' "$project_dir" >&2
+        }
+    done
+
+    local restore_record="$STATE/restore-$(date -u +%Y%m%dT%H%M%SZ)"
+    install -d -m 0700 "$restore_record"
+    cp "$temp/manifest" "$restore_record/manifest"
+    cp "$temp/metadata/containers.json" "$restore_record/containers.json" 2>/dev/null || true
+    cp "$temp/metadata/networks.json" "$restore_record/networks.json" 2>/dev/null || true
+    printf '\nRestore finished. Review Compose project output above and validate each service before retiring the old server.\n'
+    printf 'Backup retained at: %s\n' "$archive"
+    printf 'Restore metadata: %s\n' "$restore_record"
+}
+
+verify_command() {
+    [[ $# -eq 1 ]] || die "usage: sudo lyd server verify <backup-file-or-usb-mountpoint>"
+    local archive
+    archive=$(select_backup "$1")
+    verify_archive "$archive"
+    echo "Backup archive and checksum are valid: $archive"
+}
+list_command() {
+    [[ $# -eq 1 ]] || die "usage: lyd server list <usb-mountpoint-or-backup-directory>"
+    local root=$1
+    [[ -d "$root" ]] || die "directory does not exist: $root"
+    find "$root" -maxdepth 2 -type f -name 'lyd-server-*.tar.gz' -printf '%TY-%Tm-%Td %TH:%TM  %s bytes  %p\n' | sort -r
+}
+usage() {
+    cat <<'USAGE'
+Usage: sudo lyd server <command> [arguments]
+
+Full server migration:
+  sudo lyd server backup <mounted-usb-mountpoint>
+      Stop rootless containers, back up Compose projects, standardized storage
+      folders, named Podman volumes and user container configuration, verify
+      the archive, then restart the original containers.
+
+  sudo lyd server list <usb-mountpoint-or-backup-directory>
+      List available migration backups.
+
+  sudo lyd server inspect <backup-file>
+      Show backup metadata, named volumes and standalone containers.
+
+  sudo lyd server verify <backup-file-or-usb-mountpoint>
+      Verify the archive and SHA-256 checksum.
+
+  sudo lyd server restore <backup-file-or-usb-mountpoint>
+      Restore data and named volumes, then start discovered Compose projects.
+
+Backups are copies, not moves. Keep the original server and USB backup until
+all restored services have been checked. Restore never deletes the USB backup
+and refuses to overwrite non-empty destination storage folders.
+USAGE
+}
+
+main() {
+    [[ $# -ge 1 ]] || { usage; exit 2; }
+    case "$1" in
+        backup) shift; backup_server "$@" ;;
+        list) shift; list_command "$@" ;;
+        inspect) shift; [[ $# -eq 1 ]] || die "usage: lyd server inspect <backup-file>"; inspect_backup "$1" ;;
+        verify) shift; verify_command "$@" ;;
+        restore) shift; restore_server "$@" ;;
+        help|-h|--help) usage ;;
+        *) usage >&2; die "unknown server migration command: $1" ;;
+    esac
+}
+main "$@"
+\x09' read -r original_path relative_path bind_type; do
+            [[ -n "$original_path" && -n "$relative_path" ]] || continue
+            [[ "$original_path" == /* && "$original_path" != *"/../"* && "$original_path" != */.. ]] ||
+                die "invalid absolute bind-mount restore path in backup metadata: $original_path"
+            [[ "$relative_path" != /* && "$relative_path" != .. && "$relative_path" != ../* && "$relative_path" != */../* && "$relative_path" != */.. ]] ||
+                die "invalid bind-mount archive path in backup metadata: $relative_path"
+            bind_source="$temp/payload/host-bind-mounts/$relative_path"
+            [[ -e "$bind_source" ]] || die "bind-mount payload is missing for $original_path"
+            bind_destination="$original_path"
+            if [[ -e "$bind_destination" || -L "$bind_destination" ]]; then
+                if [[ -d "$bind_destination" && ! -L "$bind_destination" ]] && [[ -z "$(find "$bind_destination" -mindepth 1 -print -quit)" ]]; then
+                    :
+                else
+                    conflict="$ROOT/Backups/lyd-migration-conflicts/$relative_path"
+                    install -d "$(dirname "$conflict")"
+                    if [[ "$bind_type" == directory ]]; then
+                        install -d "$conflict"
+                        rsync -aHAX --numeric-ids "$bind_source/" "$conflict/"
+                    else
+                        rsync -aHAX --numeric-ids "$bind_source" "$conflict"
+                    fi
+                    printf 'WARNING: %s already exists and was not overwritten. Backup copy saved to %s\n' "$bind_destination" "$conflict" >&2
+                    continue
+                fi
+            fi
+            if [[ "$bind_type" == directory ]]; then
+                install -d "$bind_destination"
+                rsync -aHAX --numeric-ids "$bind_source/" "$bind_destination/"
+            else
+                install -d "$(dirname "$bind_destination")"
+                rsync -aHAX --numeric-ids "$bind_source" "$bind_destination"
+            fi
+        done < "$temp/metadata/bind-mounts.tsv"
+    fi
+
+    if [[ -d "$temp/payload/user-config/containers-systemd" ]]; then
+        install -d -o "$ADMIN_UID" -g "$ADMIN_GID" "$ADMIN_HOME/.config/containers/systemd"
+        rsync -aHAX --numeric-ids "$temp/payload/user-config/containers-systemd/" "$ADMIN_HOME/.config/containers/systemd/"
+    fi
+    if [[ -d "$temp/payload/user-config/systemd-user" ]]; then
+        install -d -o "$ADMIN_UID" -g "$ADMIN_GID" "$ADMIN_HOME/.config/systemd/user"
+        rsync -aHAX --numeric-ids "$temp/payload/user-config/systemd-user/" "$ADMIN_HOME/.config/systemd/user/"
+    fi
+    if [[ -d "$temp/payload/user-config/containers" ]]; then
+        install -d -o "$ADMIN_UID" -g "$ADMIN_GID" "$ADMIN_HOME/.config/containers"
+        rsync -aHAX --numeric-ids "$temp/payload/user-config/containers/" "$ADMIN_HOME/.config/containers/"
+        chown -R "$ADMIN_UID:$ADMIN_GID" "$ADMIN_HOME/.config/containers"
+    fi
+
+    info "Recreating rootless Podman named volumes and restoring their contents"
+    while IFS= read -r volume; do
+        [[ -n "$volume" ]] || continue
+        if as_admin podman volume exists "$volume"; then
+            die "volume '$volume' already exists on the destination; refusing to overwrite it."
+        fi
+        volume_json=$(jq -c --arg name "$volume" '.[] | select(.Name == $name)' "$temp/metadata/volumes.json")
+        [[ -n "$volume_json" ]] || die "volume metadata for '$volume' is missing from the backup."
+        volume_driver=$(jq -r '.Driver // "local"' <<< "$volume_json")
+        volume_args=(--driver "$volume_driver")
+        while IFS= read -r pair; do volume_args+=(--opt "$pair"); done < <(jq -r '(.Options // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$volume_json")
+        while IFS= read -r pair; do volume_args+=(--label "$pair"); done < <(jq -r '(.Labels // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$volume_json")
+        as_admin podman volume create "${volume_args[@]}" "$volume" >/dev/null
+        mountpoint=$(as_admin podman volume inspect --format '{{.Mountpoint}}' "$volume")
+        [[ -d "$mountpoint" ]] || die "new volume $volume has no accessible mountpoint."
+        tar --numeric-owner --same-owner --same-permissions --acls --xattrs -xzf "$temp/payload/podman-volumes/$volume.tar.gz" -C "$mountpoint"
+    done < "$temp/metadata/volume-names.txt"
+
+    info "Restoring custom rootless Podman networks"
+    if [[ -s "$temp/metadata/networks.json" ]]; then
+        while IFS= read -r network_json; do
+            name=$(jq -r '.name' <<< "$network_json")
+            case "$name" in podman|bridge|host|none) continue ;; esac
+            # Compose-managed networks are recreated by podman-compose below.
+            if [[ -n $(jq -r '.labels["com.docker.compose.project"] // .labels["io.podman.compose.project"] // empty' <<< "$network_json") ]]; then
+                continue
+            fi
+            as_admin podman network exists "$name" && continue
+            driver=$(jq -r '.driver // "bridge"' <<< "$network_json")
+            network_args=(--driver "$driver")
+            subnet=$(jq -r '.subnets[0].subnet // empty' <<< "$network_json")
+            gateway=$(jq -r '.subnets[0].gateway // empty' <<< "$network_json")
+            [[ -z "$subnet" ]] || network_args+=(--subnet "$subnet")
+            [[ -z "$gateway" ]] || network_args+=(--gateway "$gateway")
+            [[ $(jq -r '.internal // false' <<< "$network_json") == true ]] && network_args+=(--internal)
+            [[ $(jq -r '.ipv6_enabled // false' <<< "$network_json") == true ]] && network_args+=(--ipv6)
+            [[ $(jq -r '.dns_enabled // true' <<< "$network_json") == true ]] || network_args+=(--disable-dns)
+            while IFS= read -r pair; do network_args+=(--label "$pair"); done < <(jq -r '(.labels // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$network_json")
+            while IFS= read -r pair; do network_args+=(--opt "$pair"); done < <(jq -r '(.options // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$network_json")
+            as_admin podman network create "${network_args[@]}" "$name" >/dev/null || {
+                printf 'WARNING: could not recreate Podman network %s. Review metadata/networks.json.\n' "$name" >&2
+            }
+        done < <(jq -c '.[]' "$temp/metadata/networks.json")
+    fi
+
+    info "Restoring user service definitions"
+    chown -R "$ADMIN_UID:$ADMIN_GID" "$ADMIN_HOME/.config/containers" "$ADMIN_HOME/.config/systemd" 2>/dev/null || true
+    as_admin systemctl --user daemon-reload 2>/dev/null || true
+    if [[ -s "$temp/metadata/enabled-user-units.txt" ]]; then
+        while IFS= read -r unit; do
+            [[ -n "$unit" ]] || continue
+            as_admin systemctl --user enable --now "$unit" || {
+                printf 'WARNING: could not enable user unit %s. Review it manually.\n' "$unit" >&2
+            }
+        done < "$temp/metadata/enabled-user-units.txt"
+    fi
+
+    info "Starting Compose projects"
+    mapfile -t files < <(compose_files "$ROOT/Pods")
+    local compose_file project_dir
+    for compose_file in "${files[@]}"; do
+        project_dir=$(dirname "$compose_file")
+        printf 'Starting %s\n' "$compose_file"
+        (cd "$project_dir" && as_admin podman-compose -f "$compose_file" up -d) || {
+            printf 'WARNING: failed to start project from %s. Its files and data remain restored; fix the issue and run podman-compose up -d in that directory.\n' "$compose_file" >&2
+        }
+    done
+
+    local restore_record="$STATE/restore-$(date -u +%Y%m%dT%H%M%SZ)"
+    install -d -m 0700 "$restore_record"
+    cp "$temp/manifest" "$restore_record/manifest"
+    cp "$temp/metadata/containers.json" "$restore_record/containers.json" 2>/dev/null || true
+    cp "$temp/metadata/networks.json" "$restore_record/networks.json" 2>/dev/null || true
+    printf '\nRestore finished. Review Compose project output above and validate each service before retiring the old server.\n'
+    printf 'Backup retained at: %s\n' "$archive"
+    printf 'Restore metadata: %s\n' "$restore_record"
+}
+
+verify_command() {
+    [[ $# -eq 1 ]] || die "usage: sudo lyd server verify <backup-file-or-usb-mountpoint>"
+    local archive
+    archive=$(select_backup "$1")
+    verify_archive "$archive"
+    echo "Backup archive and checksum are valid: $archive"
+}
+list_command() {
+    [[ $# -eq 1 ]] || die "usage: lyd server list <usb-mountpoint-or-backup-directory>"
+    local root=$1
+    [[ -d "$root" ]] || die "directory does not exist: $root"
+    find "$root" -maxdepth 2 -type f -name 'lyd-server-*.tar.gz' -printf '%TY-%Tm-%Td %TH:%TM  %s bytes  %p\n' | sort -r
+}
+usage() {
+    cat <<'USAGE'
+Usage: sudo lyd server <command> [arguments]
+
+Full server migration:
+  sudo lyd server backup <mounted-usb-mountpoint>
+      Stop rootless containers, back up Compose projects, standardized storage
+      folders, named Podman volumes and user container configuration, verify
+      the archive, then restart the original containers.
+
+  sudo lyd server list <usb-mountpoint-or-backup-directory>
+      List available migration backups.
+
+  sudo lyd server inspect <backup-file>
+      Show backup metadata, named volumes and standalone containers.
+
+  sudo lyd server verify <backup-file-or-usb-mountpoint>
+      Verify the archive and SHA-256 checksum.
+
+  sudo lyd server restore <backup-file-or-usb-mountpoint>
+      Restore data and named volumes, then start discovered Compose projects.
+
+Backups are copies, not moves. Keep the original server and USB backup until
+all restored services have been checked. Restore never deletes the USB backup
+and refuses to overwrite non-empty destination storage folders.
+USAGE
+}
+
+main() {
+    [[ $# -ge 1 ]] || { usage; exit 2; }
+    case "$1" in
+        backup) shift; backup_server "$@" ;;
+        list) shift; list_command "$@" ;;
+        inspect) shift; [[ $# -eq 1 ]] || die "usage: lyd server inspect <backup-file>"; inspect_backup "$1" ;;
+        verify) shift; verify_command "$@" ;;
+        restore) shift; restore_server "$@" ;;
+        help|-h|--help) usage ;;
+        *) usage >&2; die "unknown server migration command: $1" ;;
+    esac
+}
+main "$@"

@@ -10,6 +10,11 @@ Usage: lyd <command>
 
 Commands:
   setup server          Keep your containers and services running after you log out
+  server backup <usb>   Back up server projects, data and Podman volumes to USB
+  server list <usb>     List available server migration backups
+  server inspect <file> Inspect a server migration backup
+  server verify <file>  Verify a backup archive and checksum
+  server restore <usb|file> Restore a full server migration backup
   install groups        List available Flatpak groups and the apps in each group
   install group <name>  Install the Flatpaks listed in a group
 USAGE
@@ -102,6 +107,10 @@ case "${1:-}" in
     setup)
         [[ $# -eq 2 && "$2" == server ]] || { usage >&2; exit 2; }
         setup_server
+        ;;
+    server)
+        shift
+        exec /usr/bin/bash /usr/libexec/lyd/server-migrate "$@"
         ;;
     install)
         case "${2:-}" in
