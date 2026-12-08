@@ -1,6 +1,21 @@
 #!/bin/bash
 set -ouex pipefail
 
+# Enable Arch Linux's multilib repository in every image flavor.
+if ! grep -q '^\[multilib\]$' /etc/pacman.conf; then
+    cat >> /etc/pacman.conf <<'EOF'
+
+[multilib]
+Include = /etc/pacman.d/mirrorlist
+EOF
+fi
+
+# Keep resolver configuration readable by unprivileged tools such as Podman/Distrobox.
+# Do not change permissions through a symlink; preserve the system's resolver setup.
+if [[ -f /etc/resolv.conf && ! -L /etc/resolv.conf ]]; then
+    chmod 0644 /etc/resolv.conf
+fi
+
 # Clean package manager cache
 pacman -Scc --noconfirm
 
