@@ -533,11 +533,15 @@ restore_server() {
     info "Starting Compose projects"
     mapfile -t files < <(compose_files "$ROOT/Pods")
     local compose_file project_dir
+    declare -A started_projects=()
     for compose_file in "${files[@]}"; do
         project_dir=$(dirname "$compose_file")
-        printf 'Starting %s\n' "$compose_file"
-        (cd "$project_dir" && as_admin podman-compose -f "$compose_file" up -d) || {
-            printf 'WARNING: failed to start project from %s. Its files and data remain restored; fix the issue and run podman-compose up -d in that directory.\n' "$compose_file" >&2
+        [[ -n "${started_projects[$project_dir]:-}" ]] && continue
+        started_projects["$project_dir"]=1
+        printf 'Starting Compose project in %s\n' "$project_dir"
+        # Let podman-compose discover its default file and any override files.
+        (cd "$project_dir" && as_admin podman-compose up -d) || {
+            printf 'WARNING: failed to start project in %s. Its files and data remain restored; fix the issue and run podman-compose up -d in that directory.\n' "$project_dir" >&2
         }
     done
 
