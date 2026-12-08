@@ -103,6 +103,10 @@ case "${1:-}" in
         [[ $# -eq 2 && "$2" == server ]] || { usage >&2; exit 2; }
         setup_server
         ;;
+    server)
+        shift
+        exec /usr/bin/bash /usr/libexec/lyd/server-migrate "$@"
+        ;;
     install)
         case "${2:-}" in
             groups)
