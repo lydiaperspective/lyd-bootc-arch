@@ -90,6 +90,10 @@ pacman -S --noconfirm --needed \
     xdg-user-dirs \
     xdg-utils
 
+# Install the shared bootc updater and KDE application-menu shortcut.
+install -Dm755 /usr/share/lyd/bootc-upgrade /usr/libexec/lyd-bootc-upgrade
+install -Dm644 /usr/share/lyd/bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
+
 # CachyOS defaults: fish as the shell for new users, and the firewall on
 sed -i 's|^SHELL=.*|SHELL=/usr/bin/fish|' /etc/default/useradd
 sed -i 's|^ENABLED=no|ENABLED=yes|' /etc/ufw/ufw.conf

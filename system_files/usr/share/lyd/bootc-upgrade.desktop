@@ -2,7 +2,7 @@
 Type=Application
 Name=Lyd System Update
 Comment=Stage the next bootc image update
-Exec=konsole --hold -e /usr/bin/lyd-bootc-upgrade
+Exec=konsole --hold -e /usr/libexec/lyd-bootc-upgrade
 Icon=system-software-update
 Terminal=false
 Categories=System;Settings;
