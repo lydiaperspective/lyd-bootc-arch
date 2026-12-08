@@ -24,4 +24,4 @@ mkdir -p /etc/libvirt/qemu/networks/autostart
 ln -s ../default.xml /etc/libvirt/qemu/networks/autostart/default.xml
 
 # libvirtd starts when something connects to it, and at boot to bring up the network
-systemctl enable libvirtd.socket libvirtd.service
+systemctl enable virtqemud.socket virtnetworkd.socket
