@@ -322,7 +322,13 @@ restore_server() {
         if as_admin podman volume exists "$volume"; then
             die "volume '$volume' already exists on the destination; refusing to overwrite it."
         fi
-        as_admin podman volume create "$volume" >/dev/null
+        volume_json=$(jq -c --arg name "$volume" '.[] | select(.Name == $name)' "$temp/metadata/volumes.json")
+        [[ -n "$volume_json" ]] || die "volume metadata for '$volume' is missing from the backup."
+        volume_driver=$(jq -r '.Driver // "local"' <<< "$volume_json")
+        volume_args=(--driver "$volume_driver")
+        while IFS= read -r pair; do volume_args+=(--opt "$pair"); done < <(jq -r '(.Options // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$volume_json")
+        while IFS= read -r pair; do volume_args+=(--label "$pair"); done < <(jq -r '(.Labels // {}) | to_entries[] | "\(.key)=\(.value)"' <<< "$volume_json")
+        as_admin podman volume create "${volume_args[@]}" "$volume" >/dev/null
         mountpoint=$(as_admin podman volume inspect --format '{{.Mountpoint}}' "$volume")
         [[ -d "$mountpoint" ]] || die "new volume $volume has no accessible mountpoint."
         tar --numeric-owner --same-owner --same-permissions --acls --xattrs -xzf "$temp/payload/podman-volumes/$volume.tar.gz" -C "$mountpoint"
