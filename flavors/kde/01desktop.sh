@@ -60,8 +60,5 @@ pacman -S --noconfirm \
     spectacle \
     tesseract-data-eng \
     tesseract-data-swe \
-    ktorrent \
     okular \
-    kolourpaint \
-    krita \
-    kdenlive
+    krita 
