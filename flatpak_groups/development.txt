@@ -1,4 +1,5 @@
 # Flathub application IDs for a development setup.
 # One application ID per line. Blank lines and comments are ignored.
-org.gnome.Builder
-com.visualstudio.code
+re.sonny.Playhouse
+com.google.AndroidStudio
+
