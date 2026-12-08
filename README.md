@@ -78,7 +78,7 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
   `just rechunk` (splits the image into small layers, so updates download less) and `just push`.
 - **On a disk**: `just install-image <file> <disk size in bytes> [flavor]` writes an image of the
   disk's exact size. Write it to the disk from a live USB with `dd`.
-- **Roll back the OS**: `sudo bootc rollback`, then reboot, to return to the previous image.
+- **Roll back the OS**: bootc keeps the previous deployment as its rollback deployment; it does not need a separate Btrfs snapshot. The systemd-boot menu is shown for 5 seconds at startup so you can select the previous deployment. Or run `sudo bootc rollback` and reboot to make it the next deployment.
 - **Roll back files**: the disk is btrfs, and `/var/home` is snapshotted at every boot and hourly.
   `sudo snapper -c home list` shows the snapshots, and their files are in
   `/var/home/.snapshots/<number>/snapshot/`: copy back what you need.
