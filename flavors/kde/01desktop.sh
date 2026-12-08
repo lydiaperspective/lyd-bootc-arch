@@ -25,7 +25,8 @@ pacman -S --noconfirm \
     solaar \
     bup \
     rsync \
-    kup
+    kup \
+    flatpak-kcm
 
 # Bluetooth, with its System Settings page and tray applet
 pacman -S --noconfirm \
