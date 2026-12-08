@@ -5,6 +5,12 @@ set -ouex pipefail
 # image throws away.
 pacman -S --noconfirm --needed \
     steam 
+    
+# Install Flatpaks
+flatpak install flathub --noninteractive --assumeyes \
+    net.waterfox.waterfox \
+    it.mijorus.gearlever
+
 
 # Anything installed to /opt would silently be missing from the finished image
 if [[ -n "$(ls -A /opt 2>/dev/null)" ]]; then
