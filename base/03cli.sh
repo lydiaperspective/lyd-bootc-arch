@@ -52,7 +52,10 @@ pacman -S --noconfirm \
     compsize \
     wl-clipboard \
     alsa-utils \
-    imagemagick
+    imagemagick \
+    podman \
+    podman-compose \
+    distrobox
 
 # Performance overlay for games
 if [[ "$FLAVOR" != server ]]; then
