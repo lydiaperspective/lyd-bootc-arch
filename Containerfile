@@ -21,9 +21,28 @@ RUN git clone --depth 1 https://github.com/bootc-dev/bootc.git /build/bootc && \
     make -C /build/bootc bin install install-ostree-hooks DESTDIR=/output \
         CARGO_OPTIONS="--no-default-features --features install-to-disk"
 
+# Build the Cockpit bootc UI only for the server flavor. This is a static Cockpit
+# module; Node/npm and the build toolchain stay in this throwaway stage.
+# Pin the upstream commit so image builds are reproducible.
+FROM quay.io/archlinux/archlinux:latest AS cockpit-bootc-builder
+ARG FLAVOR
+RUN mkdir -p /output && \
+    if [[ "$FLAVOR" == "server" ]]; then \
+        pacman -Syu --noconfirm git make nodejs npm gettext && \
+        git init /build/cockpit-bootc && \
+        git -C /build/cockpit-bootc remote add origin https://github.com/pbuchan-rh/cockpit-bootc.git && \
+        git -C /build/cockpit-bootc fetch --depth 1 origin 5f94e5abed57376ddae26635d1511020199862b9 && \
+        git -C /build/cockpit-bootc checkout --detach FETCH_HEAD && \
+        cd /build/cockpit-bootc && \
+        npm ci && \
+        NODE_ENV=production make install PREFIX=/usr DESTDIR=/output && \
+        install -Dm644 LICENSE /output/usr/share/licenses/cockpit-bootc/LICENSE; \
+    fi
+
 FROM quay.io/archlinux/archlinux:latest
 
 COPY --from=bootc-builder /output /
+COPY --from=cockpit-bootc-builder /output /
 
 # The flavor's name, for the scripts (the image's name in os-release)
 ARG FLAVOR
