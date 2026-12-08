@@ -170,6 +170,8 @@ backup_server() {
         if [[ -L "$source" ]]; then
             [[ -d "$source" ]] || die "$source is a broken symlink."
             resolved=$(realpath -e -- "$source")
+            case "$destination/" in "$resolved/"* ) die "backup destination is inside standardized folder $source." ;; esac
+            case "$resolved/" in "$destination/"* ) die "standardized folder $source is inside the USB backup destination." ;; esac
             # If the standardized folder is on a Lyd-managed external disk,
             # require that disk to be mounted; never back up its empty mountpoint.
             case "$resolved" in
@@ -200,6 +202,8 @@ backup_server() {
         [[ "$bind_source" == /* ]] || die "container bind mount is not an absolute path: $bind_source"
         [[ -e "$bind_source" ]] || die "container bind mount source is missing: $bind_source"
         resolved_bind=$(realpath -e -- "$bind_source") || die "cannot resolve container bind mount source: $bind_source"
+        case "$destination/" in "$resolved_bind/"* ) die "backup destination is inside container bind mount $bind_source." ;; esac
+        case "$resolved_bind/" in "$destination/"* ) die "container bind mount $bind_source is inside the USB backup destination." ;; esac
         case "$resolved_bind" in
             /dev/*|/proc/*|/sys/*|/run/*)
                 printf '%s (runtime path; recreated by the host or service)\n' "$bind_source" >> "$stage/metadata/skipped-runtime-bind-mounts.txt"
