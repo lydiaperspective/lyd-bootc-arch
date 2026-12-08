@@ -42,7 +42,6 @@ pacman -S --noconfirm --needed \
     noto-fonts-cjk \
     ttf-liberation \
     discover \
-    flatpak \
     flatpak-kcm
 
 # CachyOS defaults: fish as the shell for new users
