@@ -15,6 +15,7 @@ systemctl enable smartd.service       # watches the disks' SMART health and logs
 # Kept from systemd's own defaults (90-systemd.preset):
 systemctl enable systemd-resolved.service    # DNS for NetworkManager, same as Fedora
 systemctl enable systemd-boot-update.service # keeps systemd-boot on the ESP up to date (bootc doesn't)
+systemctl enable bootc-boot-menu.service       # show current and rollback deployments at startup
 systemctl enable remote-fs.target            # network mounts at boot
 systemctl enable reboot.target               # Ctrl+Alt+Del on the console
 systemctl enable getty@.service              # text logins: tty1, and autovt@ for Ctrl+Alt+F2-F6
