@@ -1,7 +1,7 @@
 #!/bin/bash
 # The installer: asks which system, which disk, whether to encrypt it and the computer's name,
 # then installs the image with bootc. Its settings and image list are in /etc/installer.conf
-# (written by build.sh). The user is created on the first boot by the image's first-user.service;
+# (written by build.sh). The user is created on the first boot by the image (plasma-setup or first-user.service);
 # language, keyboard and timezone come with the image.
 set -euo pipefail
 shopt -s nullglob

@@ -26,9 +26,13 @@ systemctl mask systemd-homed.service \
                systemd-homed-activate.service \
                systemd-homed-firstboot.service
 
-# First boot: ask for a username and password on the console before the login screen starts
-# (system_files/usr/libexec/first-user)
-systemctl enable first-user.service
+# First boot, to create the first user before the login screen: KDE's graphical setup where the
+# flavor installs it, otherwise a prompt on the console (system_files/usr/libexec/first-user)
+if [[ -e /usr/lib/systemd/system/plasma-setup.service ]]; then
+    systemctl enable plasma-setup.service
+else
+    systemctl enable first-user.service
+fi
 
 # On first boot, systemd applies preset files to every unit ("preset-all"). Arch never applies
 # presets at package install, so without this, 90-systemd.preset would switch on networkd,
