@@ -21,7 +21,7 @@ pacman -S --noconfirm \
     discover \
     tuned \
     tuned-ppd \
-    paritionmanager \
+    partitionmanager \
     solaar
 
 # Bluetooth, with its System Settings page and tray applet
