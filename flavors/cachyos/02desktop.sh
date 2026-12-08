@@ -27,10 +27,8 @@ pacman -S --noconfirm --needed \
     char-white \
     dolphin \
     ffmpegthumbs \
-    filelight \
     fwupd \
     gwenview \
-    haruna \
     kate \
     kcalc \
     kde-gtk-config \

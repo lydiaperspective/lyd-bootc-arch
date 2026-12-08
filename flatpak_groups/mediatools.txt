@@ -1,0 +1,4 @@
+# Flathub application IDs for media tools setup.
+# One application ID per line. Blank lines and comments are ignored.
+org.kde.kdenlive
+org.kde.krita

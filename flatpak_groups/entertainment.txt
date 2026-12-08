@@ -1,0 +1,4 @@
+# Flathub application IDs for entertainment setup.
+# One application ID per line. Blank lines and comments are ignored.
+app.grayjay.Grayjay
+com.spotify.Client
