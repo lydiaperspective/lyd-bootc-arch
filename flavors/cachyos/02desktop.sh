@@ -57,12 +57,14 @@ pacman -S --noconfirm --needed \
     tesseract-data-eng \
     xsettingsd \
     discover \
+    flatpak-kcm \
     tuned \
     tuned-ppd \
     solaar \
     bup \
     rsync \
     kup
+    
 
 # Common packages
 pacman -S --noconfirm --needed \
