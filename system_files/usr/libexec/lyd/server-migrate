@@ -107,7 +107,9 @@ backup_server() {
         fi
         exit "$status"
     }
-    trap cleanup EXIT\n    trap 'exit 130' INT\n    trap 'exit 143' TERM
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
 
     info "Inspecting rootless Podman containers and volumes for $ADMIN"
     as_admin podman ps -aq > "$stage/metadata/container-ids.txt"
