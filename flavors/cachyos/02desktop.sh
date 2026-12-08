@@ -78,7 +78,6 @@ pacman -S --noconfirm --needed \
     noto-fonts-cjk \
     pacman-contrib \
     pavucontrol \
-    power-profiles-daemon \
     ripgrep \
     ttf-dejavu \
     ttf-liberation \
@@ -90,4 +89,5 @@ pacman -S --noconfirm --needed \
 # CachyOS defaults: fish as the shell for new users, and the firewall on
 sed -i 's|^SHELL=.*|SHELL=/usr/bin/fish|' /etc/default/useradd
 sed -i 's|^ENABLED=no|ENABLED=yes|' /etc/ufw/ufw.conf
-systemctl enable plasmalogin.service bluetooth.service ufw.service
+# tuned-ppd provides the power profiles in Plasma (in place of power-profiles-daemon)
+systemctl enable plasmalogin.service bluetooth.service ufw.service tuned.service tuned-ppd.service

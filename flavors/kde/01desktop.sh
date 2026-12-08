@@ -29,6 +29,9 @@ pacman -S --noconfirm \
     bluedevil
 systemctl enable bluetooth.service
 
+# tuned-ppd provides the power profiles in Plasma
+systemctl enable tuned.service tuned-ppd.service
+
 # Login screen
 systemctl enable plasmalogin.service
 
