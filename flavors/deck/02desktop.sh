@@ -40,7 +40,8 @@ pacman -S --noconfirm --needed \
     bluez \
     bluez-utils \
     noto-fonts-cjk \
-    ttf-liberation
+    ttf-liberation \
+    discover
 
 # CachyOS defaults: fish as the shell for new users
 sed -i 's|^SHELL=.*|SHELL=/usr/bin/fish|' /etc/default/useradd
