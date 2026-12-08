@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Lyd System Update
+Comment=Stage the next bootc image update
+Exec=konsole --hold -e /usr/bin/lyd upgrade
+Icon=system-software-update
+Terminal=false
+Categories=System;Settings;
+StartupNotify=false
