@@ -45,6 +45,9 @@ pacman -S --noconfirm --needed \
     discover \
     flatpak-kcm
 
+# Install the Deck-only Flatpaks. flatpak-setup.timer installs these after first boot.
+install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks
+
 # Install the Deck-only Gamescope updater and its Steam-launchable desktop entry.
 install -Dm755 /ctx/flavor/lyd-bootc-upgrade /usr/bin/lyd-bootc-upgrade
 install -Dm644 /ctx/flavor/lyd-bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
