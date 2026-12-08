@@ -61,7 +61,10 @@ pacman -S --noconfirm --needed \
     discover \
     tuned \
     tuned-ppd \
-    solaar
+    solaar \
+    bup \
+    rsync \
+    kup
 
 # Common packages
 pacman -S --noconfirm --needed \
