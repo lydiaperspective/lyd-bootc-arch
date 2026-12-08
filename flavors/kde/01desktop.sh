@@ -20,7 +20,8 @@ pacman -S --noconfirm \
     plasma-browser-integration \
     discover \
     tuned \
-    tuned-ppd
+    tuned-ppd \
+    paritionmanager
 
 # Bluetooth, with its System Settings page and tray applet
 pacman -S --noconfirm \
