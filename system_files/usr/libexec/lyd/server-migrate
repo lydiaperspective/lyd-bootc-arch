@@ -346,9 +346,18 @@ restore_server() {
             die "$path is not empty. Restore will not overwrite existing data."
         fi
     done
+    if [[ -n "$(podman ps -aq)" ]]; then
+        die "rootful Podman containers were found on the destination. This migration only restores the rootless server administrator's Podman environment."
+    fi
     if [[ -n "$(as_admin podman ps -aq)" ]]; then
         die "the destination has existing rootless Podman containers. Remove or migrate them separately before restoring."
     fi
+    while IFS= read -r existing_volume; do
+        [[ -n "$existing_volume" ]] || continue
+        if as_admin podman volume exists "$existing_volume"; then
+            die "volume '$existing_volume' already exists on the destination. Restore requires empty rootless Podman volume storage."
+        fi
+    done < "$temp/metadata/volume-names.txt"
 
     echo "Backup:       $archive"
     echo "Destination:  $ROOT"
