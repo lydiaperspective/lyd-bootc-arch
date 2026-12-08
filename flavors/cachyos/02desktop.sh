@@ -58,7 +58,9 @@ pacman -S --noconfirm --needed \
     spectacle \
     tesseract-data-eng \
     xsettingsd \
-    discover
+    discover \
+    tuned \
+    tuned-ppd
 
 # Common packages
 pacman -S --noconfirm --needed \
