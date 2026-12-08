@@ -198,6 +198,15 @@ backup_server() {
         esac
         [[ "$bind_source" == /* ]] || die "container bind mount is not an absolute path: $bind_source"
         [[ -e "$bind_source" ]] || die "container bind mount source is missing: $bind_source"
+        resolved_bind=$(realpath -e -- "$bind_source") || die "cannot resolve container bind mount source: $bind_source"
+        case "$resolved_bind" in
+            "$ROOT/Mnt/"*)
+                relative="${resolved_bind#"$ROOT/Mnt/"}"
+                drive_name="${relative%%/*}"
+                drive_root="$ROOT/Mnt/$drive_name"
+                mountpoint -q "$drive_root" || die "container bind mount $bind_source points into $drive_root, but that drive is not mounted."
+                ;;
+        esac
         bind_relative="${bind_source#/}"
         bind_destination="$stage/payload/host-bind-mounts/$bind_relative"
         if [[ -d "$bind_source" ]]; then
