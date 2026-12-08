@@ -52,7 +52,6 @@ pacman -S --noconfirm --needed \
     plasma-login-manager \
     plasma-nm \
     plasma-pa \
-    plasma-setup \
     plasma-systemmonitor \
     plasma-thunderbolt \
     powerdevil \
