@@ -35,6 +35,7 @@ pacman -S --noconfirm --needed \
     plasma-pa \
     plasma-systemmonitor \
     powerdevil \
+    power-profiles-daemon \
     spectacle \
     xdg-desktop-portal-kde \
     bluez \
@@ -51,4 +52,5 @@ systemctl enable \
     plasmalogin.service \
     bluetooth.service \
     jupiter-fan-control.service \
-    steamos-manager.service
+    steamos-manager.service \
+    power-profiles-daemon.service
