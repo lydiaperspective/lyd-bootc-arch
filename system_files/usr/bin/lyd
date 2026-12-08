@@ -16,7 +16,7 @@ USAGE
 }
 
 setup_server() {
-    local user=\${SUDO_USER:-$(id -un)}
+    local user=${SUDO_USER:-$(id -un)}
     if [[ "$user" == root ]]; then
         echo "lyd: run this from your own user, not root" >&2
         exit 1
@@ -29,8 +29,8 @@ list_flatpak_groups() {
     local file name found=0
     shopt -s nullglob
     for file in "$groups_dir"/*.txt; do
-        name=\${file##*/}
-        printf '%s\n' "\${name%.txt}"
+        name=${file##*/}
+        printf '%s\n' "${name%.txt}"
         found=1
     done
     if (( ! found )); then
@@ -39,7 +39,7 @@ list_flatpak_groups() {
 }
 
 install_flatpak_group() {
-    local group=\${1:-} file app count=0
+    local group=${1:-} file app count=0
     if [[ -z "$group" ]]; then
         list_flatpak_groups
         return
@@ -64,8 +64,8 @@ install_flatpak_group() {
 
     while IFS= read -r app || [[ -n "$app" ]]; do
         # Trim whitespace and ignore blank lines and comments.
-        app="\${app#"\${app%%[![:space:]]*}"}"
-        app="\${app%"\${app##*[![:space:]]}"}"
+        app="${app#"${app%%[![:space:]]*}"}"
+        app="${app%"${app##*[![:space:]]}"}"
         [[ -z "$app" || "$app" == \#* ]] && continue
         if [[ ! "$app" =~ ^[A-Za-z0-9._-]+$ ]]; then
             echo "lyd: invalid Flatpak application ID in $file: $app" >&2
@@ -83,14 +83,14 @@ install_flatpak_group() {
     echo "Installed $count Flatpak(s) from group '$group'."
 }
 
-case "\${1:-}" in
+case "${1:-}" in
     setup)
         [[ $# -eq 2 && "$2" == server ]] || { usage >&2; exit 2; }
         setup_server
         ;;
     install)
         [[ $# -ge 2 && "$2" == group && $# -le 3 ]] || { usage >&2; exit 2; }
-        install_flatpak_group "\${3:-}"
+        install_flatpak_group "${3:-}"
         ;;
     "" | help | -h | --help)
         [[ $# -le 1 ]] || { usage >&2; exit 2; }
