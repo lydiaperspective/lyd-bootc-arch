@@ -1,3 +1,4 @@
 org.localsend.localsend_app
 net.waterfox.waterfox
 it.mijorus.gearlever
+com.github.zocker_160.SyncThingy
