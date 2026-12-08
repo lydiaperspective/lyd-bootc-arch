@@ -89,7 +89,7 @@ backup_server() {
     local backup_dir="$destination/lyd-server-backups"
     install -d -m 0700 "$backup_dir"
     local stamp archive stage
-    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)-$
     archive="$backup_dir/lyd-server-$stamp.tar.gz"
     stage=$(mktemp -d "$backup_dir/.staging-$stamp.XXXXXX")
     local stopped_file="$stage/metadata/containers-were-running.txt"
