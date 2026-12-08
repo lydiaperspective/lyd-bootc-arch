@@ -59,6 +59,4 @@ pacman -S --noconfirm \
     kate \
     spectacle \
     tesseract-data-eng \
-    tesseract-data-swe \
-    okular \
-    krita 
+    tesseract-data-swe 
