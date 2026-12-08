@@ -20,7 +20,6 @@ pacman -S --noconfirm \
     lolcat \
     cowsay \
     cmatrix \
-    github-cli \
     jq \
     shellcheck \
     7zip \
