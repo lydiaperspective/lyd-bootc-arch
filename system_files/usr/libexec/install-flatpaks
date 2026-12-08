@@ -1,0 +1,19 @@
+#!/bin/bash
+# Install the Flatpaks listed in /usr/share/lyd/flatpaks (written by the flavor), once each.
+# Flatpaks live in /var, which isn't part of the image, so they can't be installed at build time.
+# Run by flatpak-setup.service. A stamp per app means one you uninstall stays uninstalled, and
+# one added to the list by a later image gets installed.
+set -euo pipefail
+
+list=/usr/share/lyd/flatpaks
+stamps=/var/lib/lyd/flatpaks
+
+[[ -f $list ]] || exit 0
+mkdir -p "$stamps"
+
+for app in $(grep -v '^#' "$list"); do
+    [[ -e "$stamps/$app" ]] && continue
+    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak install --noninteractive --assumeyes flathub "$app"
+    touch "$stamps/$app"
+done

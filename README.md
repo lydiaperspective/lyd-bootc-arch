@@ -16,6 +16,9 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
 libvirt. The desktop flavors also have virt-manager.
 
+A flavor's Flatpaks are listed in its apps script and installed after the first boot, once there is
+a network connection (`journalctl -u flatpak-setup` shows progress).
+
 It's my personal image, so the package lists are what I use. It's built to be easy to change.
 Still experimental.
 
