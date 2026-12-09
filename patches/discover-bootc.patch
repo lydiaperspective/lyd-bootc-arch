@@ -1,0 +1,24 @@
+diff --git a/libdiscover/backends/PackageKitBackend/PackageKitBackend.h b/libdiscover/backends/PackageKitBackend/PackageKitBackend.h
+--- a/libdiscover/backends/PackageKitBackend/PackageKitBackend.h
++++ b/libdiscover/backends/PackageKitBackend/PackageKitBackend.h
+@@ -11,6 +11,7 @@
+ 
+ #include <PackageKit/Offline>
+ #include <PackageKit/Transaction>
++#include <QFile>
+ #include <QPointer>
+ #include <QSet>
+ #include <QSharedPointer>
+@@ -48,7 +49,10 @@ public:
+     Transaction *removeApplication(AbstractResource *app) override;
+     bool isValid() const override
+     {
+-        return true;
++        // rpm-ostree systems must keep using their dedicated backend. bootc
++        // images also expose /run/ostree-booted, but provide /usr/bin/bootc
++        // and use the PackageKit-bootc backend instead.
++        return !QFile::exists(QStringLiteral("/run/ostree-booted"))
++            || QFile::exists(QStringLiteral("/usr/bin/bootc"));
+     }
+     QSet<AbstractResource *> upgradeablePackages() const;
+ 
