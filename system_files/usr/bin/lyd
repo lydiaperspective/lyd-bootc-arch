@@ -163,7 +163,7 @@ firewalld_port() {
 }
 
 firewalld_list() {
-    local zone ports services item port protocol description service service_info service_ports
+    local zone ports services item port description service service_info service_ports
     firewalld_ready || return 1
 
     printf '%-12s %-14s %s\n' "ZONE" "PORT" "PURPOSE"
@@ -185,9 +185,17 @@ firewalld_list() {
         done
 
         services=$(as_root firewall-cmd --zone="$zone" --list-services)
-        if [[ -n "$services" ]]; then
-            printf '%-12s %-14s %s\n' "$zone" "services:" "$services"
-        fi
+        for service in $services; do
+            service_info=$(as_root firewall-cmd --info-service="$service")
+            service_ports=$(awk -F': ' '/^[[:space:]]*ports:/ { print $2 }' <<< "$service_info")
+            if [[ -n "$service_ports" ]]; then
+                for item in $service_ports; do
+                    printf '%-12s %-14s %s\n' "$zone" "$item" "$service (service)"
+                done
+            else
+                printf '%-12s %-14s %s\n' "$zone" "service" "$service"
+            fi
+        done
     done
 }
 
