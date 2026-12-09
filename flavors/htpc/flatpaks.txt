@@ -1,0 +1,4 @@
+# TV-friendly media apps
+tv.kodi.Kodi
+org.jellyfin.JellyfinDesktop
+org.videolan.VLC
