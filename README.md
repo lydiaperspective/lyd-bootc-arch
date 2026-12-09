@@ -114,7 +114,8 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
   `/var/home/.snapshots/<number>/snapshot/`: copy back what you need.
 - **Secure Boot must be off**: systemd-boot in the image is unsigned.
 - **First boot**: the console asks for a username and password, then the login screen starts.
-  That user can use `sudo` (wheel); root stays locked.
+  That user can use `sudo` (wheel); root stays locked. On HTPC, the account is automatically
+  signed in to Plasma Bigscreen on startup.
 
 `.github/workflows/build.yml` builds every flavor daily (the list is in its `matrix`), pushes them
 to ghcr.io and, once a signing key is set up (below), signs them with cosign. `cosign.pub` is the
