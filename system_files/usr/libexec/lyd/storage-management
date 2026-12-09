@@ -1,0 +1,497 @@
+#!/usr/bin/env bash
+# Lyd storage management: drive mounts and standardized storage folders.
+set -Eeuo pipefail
+
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+need_user() { [[ $EUID -ne 0 ]] || die "Run lyd as your regular user, not with sudo."; }
+need_sudo() { command -v sudo >/dev/null 2>&1 || die "sudo is required."; }
+confirm() {
+  local answer
+  read -r -p "$1 [y/N] " answer
+  [[ "$answer" =~ ^[Yy]$ ]]
+}
+
+pods_move() {
+  need_user
+  need_sudo
+  [[ $# -eq 3 && "$2" == "mv" ]] || die "Usage: lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <newMountLocation>"
+  local folder="$1" destination="$3" source="/var/lydsrv/$1"
+  case "$folder" in Media|Pictures|Backups|Storage|Config|Fileshare) ;; *) die "Unknown standardized folder: $folder" ;; esac
+  [[ "$destination" == /* && "$destination" != "/" ]] || die "Destination must be an absolute path."
+  [[ "$destination" != *"/../"* && "$destination" != */.. && "$destination" != *"/./"* ]] || die "Destination must not contain . or .. path components."
+
+  # Accept either the original directory or a symlink left by an earlier move.
+  local physical_source
+  if [[ -L "$source" ]]; then
+    [[ -d "$source" ]] || die "$source is a symlink, but its target is missing or is not a directory. Repair the existing link before moving this folder."
+    physical_source="$(realpath -e -- "$source")" || die "Could not resolve the current storage location for $source."
+  elif [[ -d "$source" ]]; then
+    physical_source="$(realpath -e -- "$source")" || die "Could not resolve $source."
+  else
+    die "$source does not exist as a directory or a valid directory symlink."
+  fi
+
+  destination="$(realpath -m -- "$destination")"
+  [[ "$destination" != "$physical_source" ]] || die "Destination is already the current storage location."
+  [[ "$destination" != "$physical_source/"* && "$physical_source" != "$destination/"* ]] || die "Source and destination must not contain one another."
+  [[ -d "$(dirname "$destination")" ]] || die "Destination parent directory does not exist: $(dirname "$destination")"
+  command -v rsync >/dev/null 2>&1 || die "rsync is required for a progress-reporting storage move."
+  local destination_preexisting=0
+  if [[ -e "$destination" ]]; then
+    destination_preexisting=1
+    [[ -d "$destination" && ! -L "$destination" ]] || die "Destination exists and is not a regular directory: $destination"
+    [[ -z "$(find "$destination" -mindepth 1 -maxdepth 1 -print -quit)" ]] || die "Destination directory is not empty: $destination. Choose an empty folder so existing data is not overwritten."
+  fi
+  [[ "$destination" == /var/lydsrv/Mnt/* ]] || die "Destination must be under /var/lydsrv/Mnt/<diskMountFolderName>/."
+  local destination_relative="${destination#/var/lydsrv/Mnt/}"
+  [[ "$destination_relative" == */* ]] || die "Destination must be a folder inside a named drive mount directory."
+  local disk_root="/var/lydsrv/Mnt/${destination_relative%%/*}"
+  [[ -d "$disk_root" ]] || die "Drive mount directory does not exist: $disk_root"
+  [[ "$destination" == "$disk_root/"* ]] || die "Destination must be inside the selected drive mount."
+  mountpoint -q "$disk_root" || die "$disk_root is not an active mount point. Mount the drive through Cockpit first."
+  [[ -w "$disk_root" ]] || die "You do not have write access to $disk_root. Configure the drive mount permissions for the server administrator first."
+
+  local admin
+  admin="$(sudo cat /var/lib/lyd/admin-user 2>/dev/null || true)"
+  [[ "$admin" == "$USER" ]] || die "Only the install-time storage administrator ('$admin') can move standardized storage folders."
+
+  local ids=() running=() id inspect running_state
+  command -v podman >/dev/null 2>&1 || die "Podman is not installed."
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    inspect="$(podman inspect "$id")"
+    if jq -e --arg src "$source" '.[0].Mounts[]? | select(.Type == "bind" and (.Source == $src or (.Source | startswith($src + "/"))))' <<< "$inspect" >/dev/null; then
+      ids+=("$id")
+      running_state="$(jq -r '.[0].State.Running' <<< "$inspect")"
+      [[ "$running_state" == true ]] && running+=("$id")
+    fi
+  done < <(podman ps -aq)
+
+  echo "Current data directory: $physical_source"
+  echo "New data directory:     $destination"
+  echo "Standardized path:      $source -> $destination"
+  echo "Containers using this folder: ${#ids[@]} (running: ${#running[@]})."
+  confirm "Stop affected containers, move the data and update the symlink? The previous data directory will be retained as a backup." || { echo "Cancelled."; return 0; }
+
+  local stopped=() id
+  for id in "${running[@]}"; do
+    podman stop "$id" >/dev/null
+    stopped+=("$id")
+  done
+
+  local failed=0
+  if ! install -d -m 2775 "$destination"; then
+    failed=1
+  else
+    echo
+    echo "Copying data (rsync progress):"
+    if ! sudo rsync --archive --no-owner --no-group --human-readable --info=progress2 --stats "$physical_source/" "$destination/"; then
+      failed=1
+    fi
+  fi
+  if (( failed )); then
+    if [[ -d "$destination" ]]; then
+      sudo find "$destination" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || true
+      (( destination_preexisting == 1 )) || rmdir "$destination" 2>/dev/null || true
+    fi
+    echo "Data copy failed. Original data remains at $physical_source; partial destination copy cleaned up. Attempting to restart stopped containers." >&2
+    for id in "${stopped[@]}"; do podman start "$id" >/dev/null || true; done
+    die "Storage move aborted."
+  fi
+
+  if ! sudo chown -R "$USER:$(id -gn)" "$destination"; then
+    echo "Could not set destination ownership. Original data remains intact." >&2
+    for id in "${stopped[@]}"; do podman start "$id" >/dev/null || true; done
+    die "Storage move aborted."
+  fi
+
+  # Keep the previous physical directory as a recoverable backup. When moving
+  # again, this is beside the old target rather than beside the standardized symlink.
+  local backup="${physical_source}.lyd-move-backup-$(date +%Y%m%d%H%M%S)"
+  local link_tmp="${source}.lyd-link-$$"
+  if ! mv -- "$physical_source" "$backup"; then
+    echo "Could not retain the previous data directory as a backup: $backup" >&2
+    for id in "${stopped[@]}"; do podman start "$id" >/dev/null || true; done
+    die "Storage move aborted; original data remains at $physical_source."
+  fi
+  if ! ln -s -- "$destination" "$link_tmp" || ! mv -Tf -- "$link_tmp" "$source"; then
+    rm -f -- "$link_tmp" 2>/dev/null || true
+    if [[ ! -e "$physical_source" && ! -L "$physical_source" ]]; then
+      mv -- "$backup" "$physical_source" || echo "WARNING: restore the data manually from $backup" >&2
+    fi
+    echo "Could not switch $source to the new destination. Previous data backup: $backup" >&2
+    for id in "${stopped[@]}"; do podman start "$id" >/dev/null || true; done
+    die "Storage move incomplete; manual recovery may be required."
+  fi
+
+  echo "Previous data directory retained as: $backup"
+  for id in "${stopped[@]}"; do
+    podman start "$id" >/dev/null || { echo "Warning: could not restart container $id." >&2; failed=1; }
+  done
+  (( failed == 0 )) || die "Storage moved, but one or more containers did not restart."
+  echo
+  echo "SUCCESS: $folder storage move completed."
+  printf 'Standardized folder: %s -> %s\n' "$source" "$destination"
+  printf 'Accessible through:  %s -> %s\n' "${source/\/var\/lydsrv/\/lydsrv}" "$destination"
+  echo "Finished. Your standardized folder now uses the new drive location."
+}
+
+
+
+drive_device_timeout() {
+  # USB transport can be reported on the partition or only on its parent disk.
+  local device="$1" transport="" parent=""
+  transport="$(lsblk -ndo TRAN "$device" 2>/dev/null | head -n1 || true)"
+  if [[ -z "$transport" ]]; then
+    parent="$(lsblk -ndo PKNAME "$device" 2>/dev/null | head -n1 || true)"
+    if [[ -n "$parent" ]]; then
+      transport="$(lsblk -ndo TRAN "/dev/$parent" 2>/dev/null | head -n1 || true)"
+    fi
+  fi
+  if [[ "$transport" == usb ]]; then printf '30s\n'; else printf '10s\n'; fi
+}
+
+drive_uuid_timeout() {
+  local uuid="$1" device
+  device="$(blkid -U "$uuid" 2>/dev/null || true)"
+  if [[ -n "$device" && -b "$device" ]]; then
+    drive_device_timeout "$device"
+  else
+    # Keep a longer window for removable media that is not connected while editing.
+    printf '30s\n'
+  fi
+}
+
+drive_is_usb_device() {
+  local device="$1" transport="" parent=""
+  transport="$(lsblk -ndo TRAN "$device" 2>/dev/null | head -n1 || true)"
+  if [[ -z "$transport" ]]; then
+    parent="$(lsblk -ndo PKNAME "$device" 2>/dev/null | head -n1 || true)"
+    [[ -n "$parent" ]] && transport="$(lsblk -ndo TRAN "/dev/$parent" 2>/dev/null | head -n1 || true)"
+  fi
+  [[ "$transport" == usb ]]
+}
+
+drive_usb_rule_file="/etc/udev/rules.d/99-lyd-usb-mount.rules"
+
+drive_usb_rule_enabled() {
+  grep -Fq "ENV{ID_FS_UUID}==\"$1\"" "$drive_usb_rule_file" 2>/dev/null
+}
+
+drive_usb_rule_set() {
+  local uuid="$1" target="$2" enabled="$3" unit tmp
+  [[ "$uuid" =~ ^[A-Fa-f0-9-]+$ ]] || die "Invalid filesystem UUID for USB connection rule."
+  unit="$(systemd-escape --path --suffix=mount "$target")"
+  tmp="$(mktemp)"
+  if sudo test -f "$drive_usb_rule_file"; then
+    sudo grep -Fv "ENV{ID_FS_UUID}==\"$uuid\"" "$drive_usb_rule_file" > "$tmp" || true
+  fi
+  if [[ "$enabled" == yes ]]; then
+    printf 'ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", SUBSYSTEMS=="usb", ENV{ID_FS_UUID}=="%s", TAG+="systemd", ENV{SYSTEMD_WANTS}+="%s"\n' "$uuid" "$unit" >> "$tmp"
+  fi
+  if [[ -s "$tmp" ]]; then
+    sudo install -D -m 0644 "$tmp" "$drive_usb_rule_file"
+  else
+    sudo rm -f "$drive_usb_rule_file"
+  fi
+  rm -f "$tmp"
+  sudo udevadm control --reload-rules
+}
+
+drive_target() {
+  [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "Invalid drive mount name."
+  printf '/var/lydsrv/Mnt/%s\n' "$1"
+}
+drive_list() {
+  need_user
+  local src target fs opts status found=0 uuid automount_unit
+  printf '%-18s %-28s %-10s %s\n' NAME DEVICE TYPE STATUS
+  while read -r src target fs opts; do
+    [[ "$target" == /var/lydsrv/Mnt/* && "$target" != /var/lydsrv/Mnt/*/* ]] || continue
+    found=1
+    uuid="${src#UUID=}"
+    automount_unit="$(systemd-escape --path --suffix=automount "$target")"
+    if findmnt -rn -M "$target" -o FSTYPE 2>/dev/null | grep -Fxq "$fs"; then
+      status=mounted
+    elif [[ ",$opts," == *,x-systemd.automount,* ]] && systemctl is-active --quiet "$automount_unit"; then
+      status=waiting
+    else
+      status=unmounted
+    fi
+    [[ ",$opts," == *,x-systemd.automount,* ]] && status="$status (automount)"
+    drive_usb_rule_enabled "$uuid" && status="$status (USB connect)"
+    printf '%-18s %-28s %-10s %s\n' "${target##*/}" "$src" "$fs" "$status"
+  done < <(awk '!/^[[:space:]]*#/ && NF >= 4 {print $1,$2,$3,$4}' /etc/fstab)
+  (( found )) || echo "No Lyd-managed drives configured."
+}
+drive_add() {
+  need_user
+  need_sudo
+  command -v jq >/dev/null 2>&1 || die "jq is required."
+  local -a rows=()
+  local row dev uuid fs label size mounted choice name target auto opts uid gid admin device_timeout connect usb_connect=no
+  local existing_src existing_target existing_fs existing_opts active_mount
+  while IFS= read -r row; do rows+=("$row"); done < <(
+    lsblk --json --paths --output NAME,TYPE,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS |
+      jq -r '.blockdevices[] as $d | ($d.children // [])[] | select(.type=="part" and .uuid!=null and .fstype!=null) | [.name,.uuid,.fstype,(.label // "-"),.size,([.mountpoints[]? // empty] | join(","))] | @tsv'
+  )
+  (("${#rows[@]}" > 0)) || die "No formatted partitions with filesystem UUIDs found. Nothing will be formatted."
+  echo "Available existing partitions (mounted and unmounted; no formatting or erasing):"
+  local i=1
+  for row in "${rows[@]}"; do
+    IFS=$'\t' read -r dev uuid fs label size mounted <<< "$row"
+    printf ' %d) %s  %s  %s  %s  UUID=%s  Mounts=%s\n' "$i" "$dev" "$size" "$fs" "$label" "$uuid" "${mounted:--}"
+    ((i+=1))
+  done
+  read -r -p "Choose a partition number: " choice
+  [[ "$choice" =~ ^[0-9]+$ ]] && ((choice>=1 && choice<=${#rows[@]})) || die "Invalid selection."
+  IFS=$'\t' read -r dev uuid fs label size mounted <<< "${rows[$((choice-1))]}"
+  read -r -p "Mount folder name under /var/lydsrv/Mnt: " name
+  target="$(drive_target "$name")"
+  [[ ! -e "$target" && ! -L "$target" ]] || die "Mount path already exists."
+  awk -v t="$target" '$2==t {found=1} END {exit !found}' /etc/fstab && die "Mount path already configured."
+
+  existing_src=""; existing_target=""; existing_fs=""; existing_opts=""
+  local -a existing_entries=()
+  mapfile -t existing_entries < <(awk -v u="UUID=$uuid" '!/^[[:space:]]*#/ && $1==u {print $1,$2,$3,$4}' /etc/fstab)
+  (("${#existing_entries[@]}" <= 1)) || die "More than one /etc/fstab entry uses UUID=$uuid. Resolve the duplicate entries manually first."
+  if (("${#existing_entries[@]}" == 1)); then
+    read -r existing_src existing_target existing_fs existing_opts <<< "${existing_entries[0]}"
+    echo
+    echo "This filesystem UUID is already configured by another mount entry:"
+    printf '  Device: %s\\n  Existing mount: %s\\n  Filesystem: %s\\n  Options: %s\\n' "$dev" "$existing_target" "$existing_fs" "$existing_opts"
+    echo "The existing entry will be replaced with the Lyd-managed mount path."
+    confirm "Replace the existing Cockpit/fstab entry with $target?" || { echo "Cancelled."; return 0; }
+  fi
+
+  read -r -p "Enable systemd automount when the path is accessed? [y/N] " auto
+  admin="$(sudo cat /var/lib/lyd/admin-user 2>/dev/null || true)"
+  [[ "$admin" == "$USER" ]] || die "Only the recorded storage administrator can add drives."
+  uid="$(id -u "$USER")"
+  gid="$(id -g "$USER")"
+  case "$fs" in
+    vfat|fat|msdos) opts="uid=$uid,gid=$gid,umask=002" ;;
+    exfat|ntfs|ntfs3) opts="uid=$uid,gid=$gid,fmask=0002,dmask=0002" ;;
+    *) opts=defaults ;;
+  esac
+  if [[ "$auto" =~ ^[Yy]$ ]]; then
+    device_timeout="$(drive_device_timeout "$dev")"
+    opts="$opts,x-systemd.automount,nofail,x-systemd.device-timeout=$device_timeout"
+  else
+    opts="$opts,noauto,nofail"
+  fi
+  if drive_is_usb_device "$dev"; then
+    echo
+    echo "USB drive detected."
+    read -r -p "Mount automatically whenever this USB drive is connected, including after boot? [y/N] " connect
+    [[ "$connect" =~ ^[Yy]$ ]] && usb_connect=yes
+  fi
+  printf 'Device: %s\nFilesystem: %s\nUUID: %s\nMount path: %s\nAutomount: %s\n' "$dev" "$fs" "$uuid" "$target" "$([[ "$auto" =~ ^[Yy]$ ]] && echo yes || echo no)"
+  confirm "Configure this existing filesystem without formatting it?" || { echo "Cancelled."; return 0; }
+
+  if [[ -n "$existing_target" && "$existing_target" != "$target" ]]; then
+    if findmnt -rn -M "$existing_target" >/dev/null 2>&1; then
+      echo "The filesystem is currently mounted at $existing_target."
+      confirm "Unmount it from the old location so it can be mounted at $target?" || { echo "Cancelled."; return 0; }
+      sudo umount -- "$existing_target" || die "Could not unmount $existing_target. Stop applications using it and retry."
+    fi
+  elif [[ -z "$existing_target" && -n "$mounted" ]]; then
+    echo "The selected filesystem is currently mounted at: $mounted"
+    die "Unmount this partition from its current location first, then run 'lyd drives add' again."
+  fi
+
+  sudo install -d -o "$uid" -g "$gid" -m 2775 "$target"
+  sudo cp -a /etc/fstab "/etc/fstab.lyd-backup.$(date +%Y%m%d%H%M%S)"
+  local tmp
+  tmp="$(mktemp)"
+  if [[ -n "$existing_target" ]]; then
+    awk -v u="UUID=$uuid" '!/^[[:space:]]*#/ && $1==u {next} {print}' /etc/fstab > "$tmp"
+  else
+    cat /etc/fstab > "$tmp"
+  fi
+  printf 'UUID=%s %s %s %s 0 2\n' "$uuid" "$target" "$fs" "$opts" >> "$tmp"
+  sudo install -m 0644 "$tmp" /etc/fstab
+  rm -f "$tmp"
+  sudo systemctl daemon-reload
+  drive_usb_rule_set "$uuid" "$target" "$usb_connect"
+  if [[ "$auto" =~ ^[Yy]$ || "$usb_connect" == yes ]]; then
+    sudo mount "$target" || die "Mount failed; fstab entry retained for troubleshooting."
+    case "$fs" in
+      vfat|fat|msdos|exfat|ntfs|ntfs3) ;;
+      *) sudo chown "$uid:$gid" "$target"; sudo chmod 2775 "$target" ;;
+    esac
+    echo "Drive added and mounted at $target."
+  else
+    echo "Drive configured. Mount it with: sudo mount $target"
+  fi
+  echo "Existing contents and file ownership were not recursively changed."
+}
+drive_entry() {
+  awk -v t="$1" '!/^[[:space:]]*#/ && $2==t {print $1,$2,$3,$4; found=1} END {if(!found) exit 1}' /etc/fstab
+}
+drive_umount() {
+  need_user; need_sudo
+  [[ $# -eq 1 ]] || die "Usage: lyd drives umount <name>"
+  local target
+  target="$(drive_target "$1")"; drive_entry "$target" >/dev/null || die "No configured drive named $1."
+  if findmnt -rn -M "$target" >/dev/null 2>&1; then sudo umount -- "$target" || die "Could not unmount $target; check processes using it."; else echo "Already unmounted."; fi
+}
+drive_rm() {
+  need_user; need_sudo
+  [[ $# -eq 1 ]] || die "Usage: lyd drives rm <name>"
+  local target tmp unit uuid
+  target="$(drive_target "$1")"; drive_entry "$target" >/dev/null || die "No configured drive named $1."
+  uuid="$(awk -v t="$target" '$2==t {sub(/^UUID=/,"",$1); print $1}' /etc/fstab)"
+  confirm "Remove $target from /etc/fstab? Drive data will remain untouched." || return 0
+  unit="$(systemd-escape --path --suffix=automount "$target")"
+  sudo systemctl stop "$unit" 2>/dev/null || true
+  drive_usb_rule_set "$uuid" "$target" no
+  if findmnt -rn -M "$target" >/dev/null 2>&1; then sudo umount -- "$target" || die "Could not unmount $target."; fi
+  tmp="$(mktemp)"; awk -v t="$target" '/^[[:space:]]*#/ || $2!=t {print}' /etc/fstab > "$tmp"
+  sudo cp -a /etc/fstab "/etc/fstab.lyd-backup.$(date +%Y%m%d%H%M%S)"
+  sudo install -m 0644 "$tmp" /etc/fstab; rm -f "$tmp"; sudo systemctl daemon-reload
+  rmdir "$target" 2>/dev/null || echo "Mount directory retained because it is not empty."
+  echo "Configuration removed; drive contents were not deleted."
+}
+drive_edit() {
+  need_user; need_sudo
+  [[ $# -eq 1 ]] || die "Usage: lyd drives edit <name>"
+  local old entry src fs opts uuid name new auto newopts tmp was=0 device_timeout connect usb_connect=no device
+  old="$(drive_target "$1")"; entry="$(drive_entry "$old")" || die "No configured drive named $1."
+  read -r src _ fs opts <<< "$entry"; uuid="${src#UUID=}"
+  read -r -p "New mount folder name (blank keeps '$1'): " name; [[ -n "$name" ]] || name="$1"
+  new="$(drive_target "$name")"
+  [[ "$new" == "$old" || ( ! -e "$new" && ! -L "$new" ) ]] || die "New mount path already exists."
+  read -r -p "Enable systemd automount? [y/N] " auto
+  device="$(blkid -U "$uuid" 2>/dev/null || true)"
+  if [[ -n "$device" ]] && drive_is_usb_device "$device"; then
+    echo "USB drive detected."
+    if drive_usb_rule_enabled "$uuid"; then
+      read -r -p "Mount automatically whenever this USB drive is connected? [Y/n] " connect
+      [[ "$connect" =~ ^[Nn]$ ]] || usb_connect=yes
+    else
+      read -r -p "Mount automatically whenever this USB drive is connected, including after boot? [y/N] " connect
+      [[ "$connect" =~ ^[Yy]$ ]] && usb_connect=yes
+    fi
+  elif drive_usb_rule_enabled "$uuid"; then
+    echo "Existing USB connection trigger found for this UUID; retaining it."
+    usb_connect=yes
+  fi
+  newopts="$opts"; newopts="${newopts//,x-systemd.automount/}"; newopts="${newopts//,noauto/}"; newopts="${newopts//,nofail/}"; newopts="$(sed -E 's/,x-systemd\.device-timeout=[^,]+//g' <<< "$newopts")"
+  if [[ "$auto" =~ ^[Yy]$ ]]; then device_timeout="$(drive_uuid_timeout "$uuid")"; newopts="$newopts,x-systemd.automount,nofail,x-systemd.device-timeout=$device_timeout"; else newopts="$newopts,noauto,nofail"; fi
+  confirm "Change mount to $new with automount $([[ "$auto" =~ ^[Yy]$ ]] && echo enabled || echo disabled)?" || return 0
+  if findmnt -rn -M "$old" >/dev/null 2>&1; then was=1; sudo umount "$old" || die "Could not unmount $old."; fi
+  sudo install -d -m 2775 "$new"
+  tmp="$(mktemp)"; awk -v t="$old" '$2!=t {print}' /etc/fstab > "$tmp"
+  printf 'UUID=%s %s %s %s 0 2\n' "$uuid" "$new" "$fs" "$newopts" >> "$tmp"
+  sudo cp -a /etc/fstab "/etc/fstab.lyd-backup.$(date +%Y%m%d%H%M%S)"
+  sudo install -m 0644 "$tmp" /etc/fstab; rm -f "$tmp"; sudo systemctl daemon-reload
+  drive_usb_rule_set "$uuid" "$new" "$usb_connect"
+  [[ "$old" == "$new" ]] || rmdir "$old" 2>/dev/null || true
+  if [[ "$auto" =~ ^[Yy]$ || "$was" == 1 || "$usb_connect" == yes ]]; then sudo mount "$new" || die "Configuration saved but mount failed."; fi
+  echo "Drive configuration updated."
+}
+drive_help() {
+  cat <<'HELP'
+Lyd Atomic drive management
+
+Drives are mounted below:
+  /var/lydsrv/Mnt/<name>
+
+Commands:
+  lyd drives add
+      Guided setup for an existing, formatted, unmounted partition.
+      It displays eligible partitions, then asks you to choose one,
+      name its mount folder, and choose whether to enable automount.
+      This command does not format, partition, or erase a drive.
+
+  lyd drives list
+      List drives configured by lyd and whether each is mounted.
+
+  lyd drives edit <name>
+      Change the mount folder name, automount and USB connection behavior.
+
+  lyd drives umount <name>
+      Unmount a configured drive. The fstab entry is kept.
+
+  lyd drives rm <name>
+      Remove the drive's /etc/fstab configuration. Drive data is kept.
+
+Finding a drive's ID (UUID):
+  1. Connect the drive.
+  2. Run:
+       lsblk -f
+  3. Find the correct PARTITION row (for example, /dev/sdb1 or
+     /dev/nvme1n1p1). Read its UUID column. That UUID is the stable
+     filesystem ID used in /etc/fstab; it is not the disk name.
+  4. Check the device and UUID in more detail with:
+       lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,UUID,MOUNTPOINTS
+       sudo blkid
+
+Important:
+  - Select the partition that contains the filesystem, not the whole disk
+    (for example, /dev/sdb1 rather than /dev/sdb).
+  - The guided add command lists eligible unmounted partitions and shows
+    each partition's UUID, so you normally do not need to copy the UUID.
+  - Only already-formatted partitions with a UUID are offered. Nothing is
+    formatted or erased.
+  - Choose a unique, simple mount name such as MediaDrive or BackupDisk.
+  - Automount makes systemd mount the drive when its mount path is accessed.
+  - USB drives can optionally be configured to mount automatically whenever connected,
+    including when connected after the system has booted. This is separate from
+    on-access automount and works even when the drive is configured with noauto.
+  - If neither option is enabled, mount the drive manually using:
+       sudo mount /var/lydsrv/Mnt/<name>
+  - Before removing or unmounting a drive, stop applications and containers
+    that are using it.
+HELP
+}
+
+drive_command() {
+  case "${1:-}" in
+    add) [[ $# -eq 1 ]] || die "Usage: lyd drives add"; drive_add ;;
+    list) [[ $# -eq 1 ]] || die "Usage: lyd drives list"; drive_list ;;
+    edit) [[ $# -eq 2 ]] || die "Usage: lyd drives edit <name>"; drive_edit "$2" ;;
+    umount) shift; drive_umount "$@" ;;
+    rm) shift; drive_rm "$@" ;;
+    help|--help|-h|"") [[ $# -le 1 ]] || die "Usage: lyd drives help"; drive_help ;;
+    *) die "Usage: lyd drives {add|list|edit|umount|rm|help}" ;;
+  esac
+}
+
+usage() {
+  cat <<'HELP'
+Lyd storage management
+
+Usage:
+  lyd drives help
+  lyd drives add
+  lyd drives list
+  lyd drives edit <name>
+  lyd drives umount <name>
+  lyd drives rm <name>
+  lyd pods <folder> mv <absolute-path>
+
+Drive mounts are managed below /var/lydsrv/Mnt/<name>.
+Standardized folders: Media, Pictures, Backups, Storage, Config, Fileshare.
+Drive setup only configures existing formatted partitions; it never formats or erases them.
+HELP
+}
+
+main() {
+  case "${1:-}" in
+    drives) shift; drive_command "$@" ;;
+    pods)
+      if [[ $# -eq 1 || "${2:-}" == --help || "${2:-}" == -h ]]; then
+        echo "Usage: lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>"
+        echo "Move a standardized folder into an active drive mount under /var/lydsrv/Mnt/."
+        exit 0
+      fi
+      shift
+      pods_move "$@"
+      ;;
+    help|-h|--help|"") usage ;;
+    *) die "Unknown command: $*"; usage >&2; exit 1 ;;
+  esac
+}
+main "$@"
