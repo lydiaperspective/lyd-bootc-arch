@@ -17,7 +17,7 @@ index 10f618d..0000000 100644
   */
 -const LOCK_FILE = "/run/ostree-booted";
 +const LOCK_FILE = "/run/lock/cockpit-bootc.lock";
-@@ -125,11 +125,11 @@ const TAG_CHECK_CONCURRENCY = 5;
+@@ -125,11 +125,12 @@ const TAG_CHECK_CONCURRENCY = 5;
  /**
 - * Whether this host is actually booted from a bootc/ostree image. The bootc
 - * binary alone isn't enough — RHEL package-mode systems ship it too, and there
