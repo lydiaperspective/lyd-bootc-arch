@@ -11,9 +11,7 @@ pacman -S --noconfirm \
     cockpit-podman \
     cockpit-storaged \
     firewalld \
-    podman-compose \
-    jq \
-    rsync
+    podman-compose
 
 # Open to the network: SSH (already in the default zone), Cockpit, and mDNS for <name>.local
 firewall-offline-cmd --zone=public --add-service=cockpit --add-service=mdns
@@ -23,5 +21,3 @@ systemctl enable \
     sshd.service \
     cockpit.socket \
     firewalld.service \
-    podman-restart.service \
-    lyd-setup-server-storage.service

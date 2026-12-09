@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Lyd server storage management: drive mounts and standardized storage folders.
+# Lyd storage management: drive mounts and standardized storage folders.
 set -Eeuo pipefail
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
-need_user() { [[ $EUID -ne 0 ]] || die "Run lydmanage as your regular user, not with sudo."; }
+need_user() { [[ $EUID -ne 0 ]] || die "Run lyd as your regular user, not with sudo."; }
 need_sudo() { command -v sudo >/dev/null 2>&1 || die "sudo is required."; }
 confirm() {
   local answer
@@ -14,7 +14,7 @@ confirm() {
 pods_move() {
   need_user
   need_sudo
-  [[ $# -eq 3 && "$2" == "mv" ]] || die "Usage: lydmanage pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <newMountLocation>"
+  [[ $# -eq 3 && "$2" == "mv" ]] || die "Usage: lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <newMountLocation>"
   local folder="$1" destination="$3" source="/var/lydsrv/$1"
   case "$folder" in Media|Pictures|Backups|Storage|Config|Fileshare) ;; *) die "Unknown standardized folder: $folder" ;; esac
   [[ "$destination" == /* && "$destination" != "/" ]] || die "Destination must be an absolute path."
@@ -297,7 +297,7 @@ drive_add() {
     fi
   elif [[ -z "$existing_target" && -n "$mounted" ]]; then
     echo "The selected filesystem is currently mounted at: $mounted"
-    die "Unmount this partition from its current location first, then run 'lydm drives add' again."
+    die "Unmount this partition from its current location first, then run 'lyd drives add' again."
   fi
 
   sudo install -d -o "$uid" -g "$gid" -m 2775 "$target"
@@ -331,14 +331,14 @@ drive_entry() {
 }
 drive_umount() {
   need_user; need_sudo
-  [[ $# -eq 1 ]] || die "Usage: lydmanage drives umount <name>"
+  [[ $# -eq 1 ]] || die "Usage: lyd drives umount <name>"
   local target
   target="$(drive_target "$1")"; drive_entry "$target" >/dev/null || die "No configured drive named $1."
   if findmnt -rn -M "$target" >/dev/null 2>&1; then sudo umount -- "$target" || die "Could not unmount $target; check processes using it."; else echo "Already unmounted."; fi
 }
 drive_rm() {
   need_user; need_sudo
-  [[ $# -eq 1 ]] || die "Usage: lydmanage drives rm <name>"
+  [[ $# -eq 1 ]] || die "Usage: lyd drives rm <name>"
   local target tmp unit uuid
   target="$(drive_target "$1")"; drive_entry "$target" >/dev/null || die "No configured drive named $1."
   uuid="$(awk -v t="$target" '$2==t {sub(/^UUID=/,"",$1); print $1}' /etc/fstab)"
@@ -355,7 +355,7 @@ drive_rm() {
 }
 drive_edit() {
   need_user; need_sudo
-  [[ $# -eq 1 ]] || die "Usage: lydmanage drives edit <name>"
+  [[ $# -eq 1 ]] || die "Usage: lyd drives edit <name>"
   local old entry src fs opts uuid name new auto newopts tmp was=0 device_timeout connect usb_connect=no device
   old="$(drive_target "$1")"; entry="$(drive_entry "$old")" || die "No configured drive named $1."
   read -r src _ fs opts <<< "$entry"; uuid="${src#UUID=}"
@@ -399,22 +399,22 @@ Drives are mounted below:
   /var/lydsrv/Mnt/<name>
 
 Commands:
-  lydm drives add
+  lyd drives add
       Guided setup for an existing, formatted, unmounted partition.
       It displays eligible partitions, then asks you to choose one,
       name its mount folder, and choose whether to enable automount.
       This command does not format, partition, or erase a drive.
 
-  lydm drives list
-      List drives configured by lydm and whether each is mounted.
+  lyd drives list
+      List drives configured by lyd and whether each is mounted.
 
-  lydm drives edit <name>
+  lyd drives edit <name>
       Change the mount folder name, automount and USB connection behavior.
 
-  lydm drives umount <name>
+  lyd drives umount <name>
       Unmount a configured drive. The fstab entry is kept.
 
-  lydm drives rm <name>
+  lyd drives rm <name>
       Remove the drive's /etc/fstab configuration. Drive data is kept.
 
 Finding a drive's ID (UUID):
@@ -449,28 +449,28 @@ HELP
 
 drive_command() {
   case "${1:-}" in
-    add) [[ $# -eq 1 ]] || die "Usage: lydm drives add"; drive_add ;;
-    list) [[ $# -eq 1 ]] || die "Usage: lydm drives list"; drive_list ;;
-    edit) [[ $# -eq 2 ]] || die "Usage: lydm drives edit <name>"; drive_edit "$2" ;;
+    add) [[ $# -eq 1 ]] || die "Usage: lyd drives add"; drive_add ;;
+    list) [[ $# -eq 1 ]] || die "Usage: lyd drives list"; drive_list ;;
+    edit) [[ $# -eq 2 ]] || die "Usage: lyd drives edit <name>"; drive_edit "$2" ;;
     umount) shift; drive_umount "$@" ;;
     rm) shift; drive_rm "$@" ;;
-    help|--help|-h|"") [[ $# -le 1 ]] || die "Usage: lydm drives help"; drive_help ;;
-    *) die "Usage: lydm drives {add|list|edit|umount|rm|help}" ;;
+    help|--help|-h|"") [[ $# -le 1 ]] || die "Usage: lyd drives help"; drive_help ;;
+    *) die "Usage: lyd drives {add|list|edit|umount|rm|help}" ;;
   esac
 }
 
 usage() {
   cat <<'HELP'
-Lyd server storage management
+Lyd storage management
 
 Usage:
-  lydmanage drives help
-  lydmanage drives add
-  lydmanage drives list
-  lydmanage drives edit <name>
-  lydmanage drives umount <name>
-  lydmanage drives rm <name>
-  lydmanage pods <folder> mv <absolute-path>
+  lyd drives help
+  lyd drives add
+  lyd drives list
+  lyd drives edit <name>
+  lyd drives umount <name>
+  lyd drives rm <name>
+  lyd pods <folder> mv <absolute-path>
 
 Drive mounts are managed below /var/lydsrv/Mnt/<name>.
 Standardized folders: Media, Pictures, Backups, Storage, Config, Fileshare.
@@ -483,7 +483,7 @@ main() {
     drives) shift; drive_command "$@" ;;
     pods)
       if [[ $# -eq 1 || "${2:-}" == --help || "${2:-}" == -h ]]; then
-        echo "Usage: lydmanage pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>"
+        echo "Usage: lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>"
         echo "Move a standardized folder into an active drive mount under /var/lydsrv/Mnt/."
         exit 0
       fi

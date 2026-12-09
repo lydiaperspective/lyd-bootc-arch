@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# Short alias for Lyd server storage management.
-exec /usr/bin/lydmanage "$@"

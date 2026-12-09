@@ -3,16 +3,31 @@
 set -euo pipefail
 
 groups_dir=/usr/share/lyd/flatpak-groups
+firewalld_state=/var/lib/lyd/firewalld-ports.tsv
 
 usage() {
     cat <<'USAGE'
 Usage: lyd <command>
 
 Commands:
-  setup server          Keep your containers and services running after you log out
-  install groups        List available Flatpak groups and the apps in each group
-  install group <name>  Install the Flatpaks listed in a group
+  setup server                         Keep your containers and services running after you log out
+  setup tailscale ssh                  Enable Tailscale SSH (join your tailnet first)
+  setup firewalld list                 List allowed ports and their descriptions (server flavor)
+  setup firewalld port <port[/tcp|udp]> <add|remove> <public|tailscale> <service name>
+                                       Without a protocol, apply to both TCP and UDP
+  install groups                       List available Flatpak groups and the apps in each group
+  install group <name>                 Install the Flatpaks listed in a group
+  drives add|list|edit|umount|rm       Manage data drives under /var/lydsrv/Mnt
+  pods <folder> mv <absolute-path>     Move a standardized Podman data folder
 USAGE
+}
+
+as_root() {
+    if (( EUID == 0 )); then
+        "$@"
+    else
+        sudo "$@"
+    fi
 }
 
 setup_server() {
@@ -23,6 +38,167 @@ setup_server() {
     fi
     sudo loginctl enable-linger "$user"
     echo "Lingering is on for $user."
+}
+
+update_firewalld_record() {
+    local zone=$1 port=$2 protocol=$3 description=$4 tmp filtered
+    tmp=$(mktemp)
+    filtered=$(mktemp)
+
+    if as_root test -f "$firewalld_state"; then
+        as_root cat "$firewalld_state" > "$tmp"
+    fi
+
+    awk -F '\t' -v z="$zone" -v p="$port" -v proto="$protocol" \
+        '$1 != z || $2 != p || $3 != proto' "$tmp" > "$filtered"
+    if [[ -n "$description" ]]; then
+        printf '%s\t%s\t%s\t%s\n' "$zone" "$port" "$protocol" "$description" >> "$filtered"
+    fi
+
+    as_root install -D -m 0644 "$filtered" "$firewalld_state"
+    rm -f "$tmp" "$filtered"
+}
+
+firewalld_ready() {
+    if ! command -v firewall-cmd >/dev/null 2>&1; then
+        echo "lyd: firewalld is not installed on this flavor (available on server)" >&2
+        return 1
+    fi
+    if ! as_root systemctl is-active --quiet firewalld.service; then
+        echo "lyd: firewalld is not running; start it with: sudo systemctl enable --now firewalld" >&2
+        return 1
+    fi
+}
+
+configure_tailscale_ssh_firewall() {
+    local zones
+    firewalld_ready || return 1
+
+    zones=$(as_root firewall-cmd --permanent --get-zones)
+    if ! grep -qw tailscale <<< "$zones"; then
+        as_root firewall-cmd --permanent --new-zone=tailscale
+    fi
+
+    # Keep the Tailscale interface in its own zone: only explicitly allowed ports
+    # (including Tailscale SSH below) are exposed through the tailnet.
+    as_root firewall-cmd --permanent --zone=tailscale --change-interface=tailscale0
+    as_root firewall-cmd --permanent --zone=tailscale --add-port=22/tcp
+
+    # The server flavor previously relied on the public zone's default SSH service.
+    # Remove that exposure; SSH is now allowed only through tailscale0.
+    as_root firewall-cmd --permanent --zone=public --remove-service=ssh || true
+    as_root firewall-cmd --reload
+    update_firewalld_record tailscale 22 tcp "Tailscale SSH"
+}
+
+setup_tailscale_ssh() {
+    if ! command -v tailscale >/dev/null 2>&1; then
+        echo "lyd: Tailscale is not installed" >&2
+        exit 1
+    fi
+
+    if ! as_root tailscale set --ssh=true; then
+        echo "lyd: could not enable Tailscale SSH. Join this machine to your tailnet first with: sudo tailscale up" >&2
+        exit 1
+    fi
+    echo "Tailscale SSH is enabled."
+
+    # Firewalld is installed on the server flavor. Other flavors need no
+    # additional firewall configuration here.
+    if command -v firewall-cmd >/dev/null 2>&1; then
+        configure_tailscale_ssh_firewall
+        echo "Firewalld now allows SSH through tailscale0, not the public zone."
+    fi
+    echo "Make sure your tailnet policy permits SSH access to this machine."
+}
+
+firewalld_port() {
+    local port_spec=$1 action=$2 zone=$3 description=$4 port protocol
+    local -a protocols
+
+    [[ "$zone" == public || "$zone" == tailscale ]] || {
+        echo "lyd: zone must be 'public' or 'tailscale'" >&2
+        exit 2
+    }
+    [[ "$action" == add || "$action" == remove ]] || {
+        echo "lyd: action must be 'add' or 'remove'" >&2
+        exit 2
+    }
+    [[ -n "$description" && "$description" != *$'\t'* && "$description" != *$'\n'* ]] || {
+        echo "lyd: provide a service name without tabs or newlines" >&2
+        exit 2
+    }
+
+    if [[ "$port_spec" =~ ^([0-9]{1,5})/([Tt][Cc][Pp]|[Uu][Dd][Pp])$ ]]; then
+        port=${BASH_REMATCH[1]}
+        protocols=( "${BASH_REMATCH[2],,}" )
+    elif [[ "$port_spec" =~ ^[0-9]{1,5}$ ]]; then
+        port=$port_spec
+        protocols=(tcp udp)
+    else
+        echo "lyd: port must be a number or number/tcp or number/udp" >&2
+        exit 2
+    fi
+    port=$((10#$port))
+    if (( port < 1 || port > 65535 )); then
+        echo "lyd: port must be between 1 and 65535" >&2
+        exit 2
+    fi
+
+    firewalld_ready || exit 1
+
+    for protocol in "${protocols[@]}"; do
+        if [[ "$action" == add ]]; then
+            as_root firewall-cmd --permanent --zone="$zone" --add-port="$port/$protocol"
+            update_firewalld_record "$zone" "$port" "$protocol" "$description"
+            printf 'Added %s/%s to %s (%s).\n' "$port" "$protocol" "$zone" "$description"
+        else
+            if as_root firewall-cmd --permanent --zone="$zone" --query-port="$port/$protocol" >/dev/null; then
+                as_root firewall-cmd --permanent --zone="$zone" --remove-port="$port/$protocol"
+            fi
+            update_firewalld_record "$zone" "$port" "$protocol" ""
+            printf 'Removed %s/%s from %s.\n' "$port" "$protocol" "$zone"
+        fi
+    done
+
+    as_root firewall-cmd --reload
+}
+
+firewalld_list() {
+    local zone zones ports services item port protocol description service service_info service_ports
+    firewalld_ready || return 1
+
+    printf '%-12s %-14s %s\n' "ZONE" "PORT" "PURPOSE"
+    printf '%-12s %-14s %s\n' "------------" "--------------" "------------------------------"
+
+    zones=$(as_root firewall-cmd --get-zones)
+    for zone in $zones; do
+        ports=$(as_root firewall-cmd --zone="$zone" --list-ports)
+        services=$(as_root firewall-cmd --zone="$zone" --list-services)
+        if [[ -z "$ports" && -z "$services" ]]; then
+            continue
+        fi
+        for item in $ports; do
+            port=${item%/*}
+            protocol=${item#*/}
+            description=$(as_root awk -F '\t' -v z="$zone" -v p="$port" -v proto="$protocol" \
+                '$1 == z && $2 == p && $3 == proto { print $4; exit }' "$firewalld_state" 2>/dev/null || true)
+            [[ -n "$description" ]] || description="(no description)"
+            printf '%-12s %-14s %s\n' "$zone" "$item" "$description"
+        done
+
+        for service in $services; do
+            service_info=$(as_root firewall-cmd --info-service="$service")
+            service_ports=$(awk -F': ' '/^[[:space:]]*ports:/ { print $2 }' <<< "$service_info")
+            if [[ -n "$service_ports" ]]; then
+                for item in $service_ports; do
+                    printf '%-12s %-14s %s\n' "$zone" "$item" "$service (service)"
+                done
+            else
+                printf '%-12s %-14s %s\n' "$zone" "service" "$service"
+            fi
+        done
+    done
 }
 
 list_flatpak_groups() {
@@ -99,9 +275,41 @@ install_flatpak_group() {
 }
 
 case "${1:-}" in
+    drives|pods)
+        exec /usr/bin/bash /usr/libexec/lyd/storage-management "$@"
+        ;;
     setup)
-        [[ $# -eq 2 && "$2" == server ]] || { usage >&2; exit 2; }
-        setup_server
+        case "${2:-}" in
+            server)
+                [[ $# -eq 2 ]] || { usage >&2; exit 2; }
+                setup_server
+                ;;
+            tailscale)
+                [[ $# -eq 3 && "$3" == ssh ]] || { usage >&2; exit 2; }
+                setup_tailscale_ssh
+                ;;
+            firewalld)
+                case "${3:-}" in
+                    list)
+                        [[ $# -eq 3 ]] || { usage >&2; exit 2; }
+                        firewalld_list
+                        ;;
+                    port)
+                        [[ $# -ge 8 ]] || { usage >&2; exit 2; }
+                        shift 3
+                        firewalld_port "$1" "$2" "$3" "${*:4}"
+                        ;;
+                    *)
+                        usage >&2
+                        exit 2
+                        ;;
+                esac
+                ;;
+            *)
+                usage >&2
+                exit 2
+                ;;
+        esac
         ;;
     install)
         case "${2:-}" in

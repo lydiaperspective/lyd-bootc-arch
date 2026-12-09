@@ -7,6 +7,8 @@ systemctl enable NetworkManager.service
 systemctl enable resolv-conf-permissions.service # keep /etc/resolv.conf readable after boot-time network setup
 systemctl enable systemd-timesyncd.service
 systemctl enable podman.socket
+systemctl enable podman-restart.service # honor Podman containers' always-restart policy on every flavor
+systemctl enable lyd-setup-storage.service # shared drive and Podman storage folders on every flavor
 systemctl enable flatpak-setup.timer  # the flavor's Flatpaks, on the first boot
 systemctl enable tailscaled.service  # join a tailnet once with "sudo tailscale up"
 systemctl enable fstrim.timer

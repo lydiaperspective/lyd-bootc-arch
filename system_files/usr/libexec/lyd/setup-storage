@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Persist the first regular wheel-group account as the server storage administrator.
+# Persist the first regular wheel-group account as the shared storage administrator.
 state_dir=/var/lib/lyd
 state_file="$state_dir/admin-user"
 install -d -m 0755 "$state_dir"
@@ -41,4 +41,4 @@ install -d -o "$uid" -g "$gid" -m 2775 \
 chown "$uid:$gid" /var/lydsrv /var/lydsrv/Media /var/lydsrv/Pictures /var/lydsrv/Backups /var/lydsrv/Storage /var/lydsrv/Config /var/lydsrv/Fileshare /var/lydsrv/Mnt /var/lydsrv/Pods
 chmod 2775 /var/lydsrv /var/lydsrv/Media /var/lydsrv/Pictures /var/lydsrv/Backups /var/lydsrv/Storage /var/lydsrv/Config /var/lydsrv/Fileshare /var/lydsrv/Mnt /var/lydsrv/Pods
 
-echo "Lyd server storage initialized for administrator '$admin' (UID $uid)."
+echo "Lyd shared storage initialized for administrator '$admin' (UID $uid)."

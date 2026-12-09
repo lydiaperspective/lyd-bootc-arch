@@ -23,7 +23,8 @@ The server image's Image Updates page is provided by
 Cockpit's administrative access for image-management actions.
 
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
-libvirt. The desktop flavors also have virt-manager.
+libvirt. To enable SSH access over your tailnet, run `lyd setup tailscale ssh` after joining.
+The desktop flavors also have virt-manager.
 
 Each desktop flavor's Flatpaks are listed in its `flatpaks.txt` manifest and installed after the
 first boot, once there is a network connection (`journalctl -u flatpak-setup` shows progress).
@@ -68,8 +69,22 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
 
 - `lyd setup server`: keeps your containers and services running after you log out
   (`loginctl enable-linger`)
+- `lyd setup tailscale ssh`: enables Tailscale SSH after the machine has joined your tailnet. On
+  the server flavor, it also assigns `tailscale0` to a dedicated Firewalld zone, allows SSH there,
+  and removes SSH from the public zone. Your tailnet policy must permit SSH access.
+- `lyd setup firewalld list`: on the server flavor, lists allowed ports and their descriptions.
+- `lyd setup firewalld port <port[/tcp|udp]> <add|remove> <public|tailscale> <service name>`: adds
+  or removes a named port rule. Omitting `/tcp` or `/udp` applies the change to both protocols.
+  The `public` zone is reachable through the machine's normal network interfaces; `tailscale`
+  applies only to the Tailscale interface. Changes are made permanent and Firewalld is reloaded.
+  For example: `lyd setup firewalld port 8123/tcp add tailscale "Home Assistant"`.
+- `lyd drives add`: interactively configure an existing formatted partition as a managed drive under `/var/lydsrv/Mnt/`. It never formats or erases a drive.
+- `lyd drives list|edit <name>|umount <name>|rm <name>`: inspect or manage configured drives. Removing a drive removes its mount configuration, not its data.
+- `lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>`: move a standardized Podman data folder to an active managed drive. The old directory is retained as a backup.
 - `lyd install group <name>`: installs the Flathub app IDs in `flatpak_groups/<name>.txt`
   into your user's Flatpak installation. Run `lyd install group` to list available groups.
+
+Drive and Podman storage commands are available on every flavor; all images include the shared `/var/lydsrv` layout and required tools. Podman itself is installed in the base image.
 
 ## Build and test in a VM
 

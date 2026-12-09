@@ -36,6 +36,8 @@ pacman -S --noconfirm \
     ostree \
     skopeo \
     podman \
+    jq \
+    rsync \
     bubblewrap \
     btrfs-progs \
     e2fsprogs \

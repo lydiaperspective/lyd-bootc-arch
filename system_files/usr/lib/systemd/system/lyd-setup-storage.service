@@ -1,0 +1,11 @@
+[Unit]
+Description=Initialize shared Lyd storage directories for the install administrator
+After=local-fs.target first-user.service
+Wants=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /usr/libexec/lyd/setup-storage
+
+[Install]
+WantedBy=multi-user.target
