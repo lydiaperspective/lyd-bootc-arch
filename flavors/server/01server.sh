@@ -21,4 +21,3 @@ systemctl enable \
     sshd.service \
     cockpit.socket \
     firewalld.service \
-    podman-restart.service
