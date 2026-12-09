@@ -27,6 +27,7 @@ RUN git clone --depth 1 https://github.com/bootc-dev/bootc.git /build/bootc && \
 # Pin the upstream commit so image builds are reproducible.
 FROM quay.io/archlinux/archlinux:latest AS cockpit-bootc-builder
 ARG FLAVOR
+COPY --from=ctx /patches /patches
 RUN mkdir -p /output && \
     if [ "$FLAVOR" = "server" ]; then \
         pacman -Syu --noconfirm git make nodejs npm gettext && \
@@ -34,7 +35,7 @@ RUN mkdir -p /output && \
         git -C /build/cockpit-bootc remote add origin https://github.com/pbuchan-rh/cockpit-bootc.git && \
         git -C /build/cockpit-bootc fetch --depth 1 origin 5f94e5abed57376ddae26635d1511020199862b9 && \
         git -C /build/cockpit-bootc checkout --detach FETCH_HEAD && \
-        git -C /build/cockpit-bootc apply /ctx/patches/cockpit-bootc-composefs.patch && \
+        git -C /build/cockpit-bootc apply /patches/cockpit-bootc-composefs.patch && \
         cd /build/cockpit-bootc && \
         npm ci && \
         NODE_ENV=production make install PREFIX=/usr DESTDIR=/output && \
