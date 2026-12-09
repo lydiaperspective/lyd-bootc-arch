@@ -163,7 +163,7 @@ firewalld_port() {
 }
 
 firewalld_list() {
-    local zone ports services item port description service service_info service_ports
+    local zone ports services item port protocol description service service_info service_ports
     firewalld_ready || return 1
 
     printf '%-12s %-14s %s\n' "ZONE" "PORT" "PURPOSE"
