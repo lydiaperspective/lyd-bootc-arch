@@ -4,6 +4,11 @@ set -ouex pipefail
 # cachyos-settings ships its own copies of these two files from system_files/
 rm /usr/lib/systemd/zram-generator.conf /usr/lib/modules-load.d/ntsync.conf
 
+# The image-wide virtual-keyboard config is unowned, while cachyos-handheld
+# provides its own KWin defaults at the same path. Let the package install its
+# file first, then reapply the keyboard settings after Plasma is installed.
+rm -f /etc/xdg/kwinrc
+
 # Game Mode: Steam's Deck client in gamescope, started by cachyos-handheld's autologin
 pacman -S --noconfirm --needed \
     cachyos-handheld \
@@ -44,6 +49,10 @@ pacman -S --noconfirm --needed \
     ttf-liberation \
     discover \
     flatpak-kcm
+
+# Keep CachyOS's KWin defaults while enabling the Deck's virtual keyboard.
+kwriteconfig6 --file /etc/xdg/kwinrc --group Wayland --key InputMethod /usr/share/applications/org.kde.plasma.keyboard.desktop
+kwriteconfig6 --file /etc/xdg/kwinrc --group Wayland --key VirtualKeyboardEnabled true
 
 # Install the Deck-only Flatpaks. flatpak-setup.timer installs these after first boot.
 install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks
