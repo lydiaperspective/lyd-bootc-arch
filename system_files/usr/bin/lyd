@@ -17,6 +17,8 @@ Commands:
                                        Without a protocol, apply to both TCP and UDP
   install groups                       List available Flatpak groups and the apps in each group
   install group <name>                 Install the Flatpaks listed in a group
+  drives add|list|edit|umount|rm       Manage data drives under /var/lydsrv/Mnt
+  pods <folder> mv <absolute-path>     Move a standardized Podman data folder
 USAGE
 }
 
@@ -273,6 +275,9 @@ install_flatpak_group() {
 }
 
 case "${1:-}" in
+    drives|pods)
+        exec /usr/bin/bash /usr/libexec/lyd/storage-management "$@"
+        ;;
     setup)
         case "${2:-}" in
             server)
