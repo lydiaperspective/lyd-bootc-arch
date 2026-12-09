@@ -18,6 +18,13 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 - `server`: headless, with Cockpit, firewalld, Podman Compose and a Cockpit Image Updates page
   for checking, applying and rolling back bootc image deployments
 
+On the KDE and HTPC flavors, Discover also checks for and stages bootc image updates through
+[PackageKit-bootc](https://github.com/FyraLabs/PackageKit-bootc). Discover is rebuilt from the
+matching Arch release with a narrow compatibility exception for bootc (rpm-ostree systems remain
+excluded). PackageKit is configured to use the bootc backend exclusively, so Discover manages the
+OS image here rather than mutable Arch packages; the Flatpak backend remains available for apps.
+Applying an image update stages it for the next boot, so a reboot is required.
+
 The server image's Image Updates page is provided by
 [cockpit-bootc](https://github.com/pbuchan-rh/cockpit-bootc). It is built into the image and uses
 Cockpit's administrative access for image-management actions.
