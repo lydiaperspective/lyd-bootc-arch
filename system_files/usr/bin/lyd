@@ -127,9 +127,9 @@ firewalld_port() {
         exit 2
     }
 
-    if [[ "$port_spec" =~ ^([0-9]{1,5})/(tcp|udp)$ ]]; then
+    if [[ "$port_spec" =~ ^([0-9]{1,5})/([Tt][Cc][Pp]|[Uu][Dd][Pp])$ ]]; then
         port=${BASH_REMATCH[1]}
-        protocols=( "${BASH_REMATCH[2]}" )
+        protocols=( "${BASH_REMATCH[2],,}" )
     elif [[ "$port_spec" =~ ^[0-9]{1,5}$ ]]; then
         port=$port_spec
         protocols=(tcp udp)
@@ -137,6 +137,7 @@ firewalld_port() {
         echo "lyd: port must be a number or number/tcp or number/udp" >&2
         exit 2
     fi
+    port=$((10#$port))
     if (( port < 1 || port > 65535 )); then
         echo "lyd: port must be between 1 and 65535" >&2
         exit 2
@@ -162,7 +163,7 @@ firewalld_port() {
 }
 
 firewalld_list() {
-    local zone ports services item port protocol description
+    local zone ports services item port protocol description service service_info service_ports
     firewalld_ready || return 1
 
     printf '%-12s %-14s %s\n' "ZONE" "PORT" "PURPOSE"
