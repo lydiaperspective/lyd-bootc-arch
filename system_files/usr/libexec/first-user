@@ -3,7 +3,24 @@
 # Run by first-user.service. Does nothing if a normal user (UID 1000-59999) exists.
 set -uo pipefail
 
+configure_htpc_autologin() {
+    # Only the HTPC image ships this marker; other flavors keep their normal login flow.
+    [[ -f /etc/plasmalogin.conf.d/10-htpc-bigscreen.conf ]] || return 0
+
+    local name
+    name="$(awk -F: '$3 >= 1000 && $3 < 60000 && (!found || $3 < uid) { found = 1; uid = $3; name = $1 } END { print name }' /etc/passwd)"
+    [[ "$name" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || return 0
+
+    install -d -m 0755 /etc/plasmalogin.conf.d
+    local tmp
+    tmp="$(mktemp /etc/plasmalogin.conf.d/.20-htpc-autologin.XXXXXX)"
+    printf '[Autologin]\nUser=%s\nSession=plasma-bigscreen-wayland\nRelogin=true\n' "$name" > "$tmp"
+    chmod 0644 "$tmp"
+    mv -f "$tmp" /etc/plasmalogin.conf.d/20-htpc-autologin.conf
+}
+
 if awk -F: '$3 >= 1000 && $3 < 60000 { found = 1 } END { exit !found }' /etc/passwd; then
+    configure_htpc_autologin
     exit 0
 fi
 
@@ -31,6 +48,8 @@ useradd -m -G wheel "$name"
 until passwd "$name"; do
     echo "Try again."
 done
+
+configure_htpc_autologin
 
 echo
 echo "User $name created. Starting the login screen..."
