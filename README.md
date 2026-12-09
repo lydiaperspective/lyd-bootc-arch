@@ -78,8 +78,13 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
   The `public` zone is reachable through the machine's normal network interfaces; `tailscale`
   applies only to the Tailscale interface. Changes are made permanent and Firewalld is reloaded.
   For example: `lyd setup firewalld port 8123/tcp add tailscale "Home Assistant"`.
+- `lyd drives add`: interactively configure an existing formatted partition as a managed drive under `/var/lydsrv/Mnt/`. It never formats or erases a drive.
+- `lyd drives list|edit <name>|umount <name>|rm <name>`: inspect or manage configured drives. Removing a drive removes its mount configuration, not its data.
+- `lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>`: move a standardized Podman data folder to an active managed drive. The old directory is retained as a backup.
 - `lyd install group <name>`: installs the Flathub app IDs in `flatpak_groups/<name>.txt`
   into your user's Flatpak installation. Run `lyd install group` to list available groups.
+
+Drive and Podman storage commands are available on every flavor; all images include the shared `/var/lydsrv` layout and required tools. Podman itself is installed in the base image.
 
 ## Build and test in a VM
 
