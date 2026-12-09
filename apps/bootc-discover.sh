@@ -24,7 +24,9 @@ git -C "$packagekit_src" submodule update --init --recursive
 
 # Fix a whitespace typo in the upstream Meson GLib minimum-version constraint.
 sed -i 's/>=2\. 54\.0/>=2.54.0/' "$packagekit_src/meson.build"
-meson setup "$packagekit_src/build" --prefix=/usr --libdir=lib
+# Pass both directories explicitly: Meson otherwise treats the build directory as
+# the source tree when this script is invoked from the image build's working directory.
+meson setup "$packagekit_src/build" "$packagekit_src" --prefix=/usr --libdir=lib
 meson compile -C "$packagekit_src/build"
 meson install -C "$packagekit_src/build"
 
