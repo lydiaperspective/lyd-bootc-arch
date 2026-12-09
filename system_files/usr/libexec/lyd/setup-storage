@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Persist the first regular wheel-group account as the server storage administrator.
+# Persist the first regular wheel-group account as the shared storage administrator.
 state_dir=/var/lib/lyd
 state_file="$state_dir/admin-user"
 install -d -m 0755 "$state_dir"
