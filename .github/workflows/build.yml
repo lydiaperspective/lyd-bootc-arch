@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false # one flavor failing doesn't cancel the others
       matrix:
-        flavor: [kde, cachyos, server, deck]
+        flavor: [kde, cachyos, server, deck, htpc]
 
     permissions:
       contents: read
