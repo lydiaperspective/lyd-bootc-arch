@@ -14,7 +14,7 @@ configure_htpc_autologin() {
     install -d -m 0755 /etc/plasmalogin.conf.d
     local tmp
     tmp="$(mktemp /etc/plasmalogin.conf.d/.20-htpc-autologin.XXXXXX)"
-    printf '[Autologin]\nUser=%s\nSession=plasma-bigscreen-wayland\n' "$name" > "$tmp"
+    printf '[Autologin]\nUser=%s\nSession=plasma-bigscreen-wayland\nRelogin=true\n' "$name" > "$tmp"
     chmod 0644 "$tmp"
     mv -f "$tmp" /etc/plasmalogin.conf.d/20-htpc-autologin.conf
 }
