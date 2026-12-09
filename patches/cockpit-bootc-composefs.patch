@@ -1,33 +1,11 @@
 diff --git a/src/lib/bootc.js b/src/lib/bootc.js
-index 10f618d..0000000 100644
 --- a/src/lib/bootc.js
 +++ b/src/lib/bootc.js
-@@ -5,10 +5,6 @@ const _ = cockpit.gettext;
- /**
-- * /run/ostree-booted already exists on every bootc-booted system (it's the
-- * marker file bootc's own bootc-fetch-apply-updates.service checks via
-- * ConditionPathExists) — used as a flock target so concurrent bootc-mutating
-- * calls from multiple cockpit-bootc tabs/sessions serialize instead of
-- * racing, with zero new files written. Does NOT protect against
-- * bootc-fetch-apply-updates.service itself, which doesn't take this lock —
-- * that's a separate systemd unit we don't own and won't patch.
-+ * Serialize concurrent bootc-mutating calls from multiple Cockpit sessions.
-+ * Keep this lock separate from OSTree's /run/ostree-booted marker: Composefs
-+ * systems can be bootc-managed without that marker being present.
-  */
+@@ -14,2 +14,2 @@
 -const LOCK_FILE = "/run/ostree-booted";
 +const LOCK_FILE = "/run/lock/cockpit-bootc.lock";
-@@ -125,11 +125,12 @@ const TAG_CHECK_CONCURRENCY = 5;
- /**
-- * Whether this host is actually booted from a bootc/ostree image. The bootc
-- * binary alone isn't enough — RHEL package-mode systems ship it too, and there
-- * bootc status succeeds with booted: null. /run/ostree-booted is the same
-- * marker the manifest condition and bootc's own units check, and reading it
-- * needs no root, so this answers even before administrative access is on.
-+ * Whether this host is actually booted from a bootc deployment. Use the
-+ * machine-readable status API rather than /run/ostree-booted, which is not
-+ * guaranteed to exist with the Composefs backend.
-  */
+ 
+@@ -132,4 +132,7 @@
  export async function isOstreeBooted() {
 -    const content = await cockpit.file(LOCK_FILE).read();
 -    return content !== null;
