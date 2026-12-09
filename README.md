@@ -23,7 +23,8 @@ The server image's Image Updates page is provided by
 Cockpit's administrative access for image-management actions.
 
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
-libvirt. The desktop flavors also have virt-manager.
+libvirt. To enable SSH access over your tailnet, run `lyd setup tailscale ssh` after joining.
+The desktop flavors also have virt-manager.
 
 Each desktop flavor's Flatpaks are listed in its `flatpaks.txt` manifest and installed after the
 first boot, once there is a network connection (`journalctl -u flatpak-setup` shows progress).
