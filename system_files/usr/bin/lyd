@@ -283,7 +283,7 @@ case "${1:-}" in
                     port)
                         [[ $# -ge 8 ]] || { usage >&2; exit 2; }
                         shift 3
-                        firewalld_port "$4" "$5" "$6" "${*:7}"
+                        firewalld_port "$1" "$2" "$3" "${*:4}"
                         ;;
                     *)
                         usage >&2
