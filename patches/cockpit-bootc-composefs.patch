@@ -1,11 +1,12 @@
 diff --git a/src/lib/bootc.js b/src/lib/bootc.js
-index 10f618d..0000000 100644
 --- a/src/lib/bootc.js
 +++ b/src/lib/bootc.js
-@@ -14,1 +14,1 @@
+@@ -14,2 +14,2 @@
 -const LOCK_FILE = "/run/ostree-booted";
 +const LOCK_FILE = "/run/lock/cockpit-bootc.lock";
-@@ -132,4 +132,7 @@ export async function isOstreeBooted() {
+ 
+@@ -132,4 +132,7 @@
+ export async function isOstreeBooted() {
 -    const content = await cockpit.file(LOCK_FILE).read();
 -    return content !== null;
 +    const output = await cockpit.spawn(
