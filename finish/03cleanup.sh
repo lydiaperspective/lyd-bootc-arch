@@ -30,6 +30,13 @@ install -Dm440 /dev/stdin /etc/sudoers.d/10-wheel <<'EOF'
 %wheel ALL=(ALL:ALL) ALL
 EOF
 
+# Allow wheel users to stage bootc updates without a password. This is deliberately
+# restricted to the exact "bootc upgrade" command; it does not grant general passwordless sudo.
+install -Dm440 /dev/stdin /etc/sudoers.d/20-lyd-bootc-upgrade <<'EOF'
+%wheel ALL=(root) NOPASSWD: /usr/bin/bootc upgrade
+EOF
+visudo -cf /etc/sudoers.d/20-lyd-bootc-upgrade
+
 # New users get their home in /var/home (/home is a symlink to it)
 sed -i 's|^HOME=.*|HOME=/var/home|' /etc/default/useradd
 
