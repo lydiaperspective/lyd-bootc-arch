@@ -8,6 +8,7 @@ COPY flavors/${FLAVOR} /flavor
 COPY apps /apps
 COPY finish /finish
 COPY system_files /system_files
+COPY patches /patches
 
 # bootc isn't in the Arch repos, so build it from upstream git (same as bootcrew).
 # Built without the selinux feature: Arch doesn't use SELinux and has no libselinux package.
@@ -33,6 +34,7 @@ RUN mkdir -p /output && \
         git -C /build/cockpit-bootc remote add origin https://github.com/pbuchan-rh/cockpit-bootc.git && \
         git -C /build/cockpit-bootc fetch --depth 1 origin 5f94e5abed57376ddae26635d1511020199862b9 && \
         git -C /build/cockpit-bootc checkout --detach FETCH_HEAD && \
+        git -C /build/cockpit-bootc apply /ctx/patches/cockpit-bootc-composefs.patch && \
         cd /build/cockpit-bootc && \
         npm ci && \
         NODE_ENV=production make install PREFIX=/usr DESTDIR=/output && \
