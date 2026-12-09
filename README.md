@@ -8,7 +8,8 @@ built from git, a dracut initramfs, and the composefs backend with systemd-boot.
 One base, several flavors. Each flavor adds its own desktop and apps:
 
 - `kde`: minimal, hand-picked Plasma with Plasma Login Manager
-- `htpc`: Plasma Bigscreen for a TV-first, remote-friendly interface, with Kodi, Jellyfin Desktop and VLC
+- `htpc`: Plasma Bigscreen for a TV-first, remote-friendly interface, with Kodi, Jellyfin Desktop
+  and VLC
 - `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
 - `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an AMD FX-6300
   and a GTX 1060. Needs UEFI boot
@@ -92,7 +93,7 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
   `just rechunk` (splits the image into small layers, so updates download less) and `just push`.
 - **On a disk**: `just install-image <file> <disk size in bytes> [flavor]` writes an image of the
   disk's exact size. Write it to the disk from a live USB with `dd`.
-- **Roll back the OS (all flavors: cachyos, deck, kde, server)**: bootc keeps the previous deployment as its rollback deployment; it does not need a separate Btrfs snapshot. The systemd-boot menu is shown for 5 seconds at startup so you can select the previous deployment. Or run `sudo bootc rollback` and reboot to make it the next deployment.
+- **Roll back the OS (all flavors: cachyos, deck, gnome, htpc, kde, server)**: bootc keeps the previous deployment as its rollback deployment; it does not need a separate Btrfs snapshot. The systemd-boot menu is shown for 5 seconds at startup so you can select the previous deployment. Or run `sudo bootc rollback` and reboot to make it the next deployment.
 - **Roll back files**: the disk is btrfs, and `/var/home` is snapshotted at every boot and hourly.
   `sudo snapper -c home list` shows the snapshots, and their files are in
   `/var/home/.snapshots/<number>/snapshot/`: copy back what you need.
