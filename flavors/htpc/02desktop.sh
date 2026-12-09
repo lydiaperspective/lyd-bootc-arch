@@ -5,6 +5,7 @@ set -ouex pipefail
 pacman -S --noconfirm \
     plasma-bigscreen \
     plasma-login-manager \
+    plasma-keyboard \
     plasma-nm \
     plasma-pa \
     bluedevil \
@@ -23,6 +24,8 @@ pacman -S --noconfirm \
 
 # Fail the build if Arch changes the Bigscreen session entry or package contents.
 test -f /usr/share/wayland-sessions/plasma-bigscreen-wayland.desktop
+test -x /usr/bin/plasma-keyboard
+test -f /usr/share/applications/org.kde.plasma.keyboard.desktop
 
 # The login screen preselects Bigscreen; users can still choose another installed session.
 test -f /etc/plasmalogin.conf.d/10-htpc-bigscreen.conf
