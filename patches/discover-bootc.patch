@@ -9,7 +9,7 @@ diff --git a/libdiscover/backends/PackageKitBackend/PackageKitBackend.h b/libdis
  #include <QPointer>
  #include <QSet>
  #include <QSharedPointer>
-@@ -48,7 +49,10 @@ public:
+@@ -48,7 +49,11 @@ public:
      Transaction *removeApplication(AbstractResource *app) override;
      bool isValid() const override
      {
