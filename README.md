@@ -9,7 +9,7 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 
 - `kde`: minimal, hand-picked Plasma with Plasma Login Manager
 - `htpc`: Plasma Bigscreen for a TV-first, remote-friendly interface, with Kodi, Jellyfin Desktop
-  and VLC
+  and VLC. Includes Plasma Keyboard for on-screen text entry using a controller.
 - `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
 - `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an AMD FX-6300
   and a GTX 1060. Needs UEFI boot
@@ -76,60 +76,14 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
 - `lyd setup firewalld port <port[/tcp|udp]> <add|remove> <public|tailscale> <service name>`: adds
   or removes a named port rule. Omitting `/tcp` or `/udp` applies the change to both protocols.
   The `public` zone is reachable through the machine's normal network interfaces; `tailscale`
-  applies only to the Tailscale interface. Changes are made permanent and Firewalld is reloaded.
-  For example: `lyd setup firewalld port 8123/tcp add tailscale "Home Assistant"`.
-- `lyd drives add`: interactively configure an existing formatted partition as a managed drive under `/var/lydsrv/Mnt/`. It never formats or erases a drive.
-- `lyd drives list|edit <name>|umount <name>|rm <name>`: inspect or manage configured drives. Removing a drive removes its mount configuration, not its data.
-- `lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>`: move a standardized Podman data folder to an active managed drive. The old directory is retained as a backup.
-- `lyd install group <name>`: installs the Flathub app IDs in `flatpak_groups/<name>.txt`
-  into your user's Flatpak installation. Run `lyd install group` to list available groups.
+  is reachable only over the tailnet.
+- `lyd drives add`: configure an already-formatted partition as a Lyd-managed drive.
+- `lyd drives list`: list configured drives and their mount status.
+- `lyd drives edit <name>`: change a drive's mount point or options.
+- `lyd drives umount <name>`: unmount a managed drive.
+- `lyd drives rm <name>`: remove a drive's mount configuration (does not erase its data).
+- `lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>`: move a standard
+  Podman data folder to a managed drive. Existing data is retained as a backup.
+- `lyd install group <name>`: install a named Flatpak group for the current user.
 
-Drive and Podman storage commands are available on every flavor; all images include the shared `/var/lydsrv` layout and required tools. Podman itself is installed in the base image.
-
-## Build and test in a VM
-
-Needs `just` and `podman`. The disk image steps use `sudo`.
-
-```shell
-just build            # the default flavor from settings.env, or: just build gnome
-just disk-image       # install it to bootable.img (or: just disk-image gnome)
-just run-vm           # boot it with systemd-vmspawn (UEFI), or: just qcow2 for GNOME Boxes
-just ssh              # root shell in the running VM
-```
-
-Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
-
-## Install
-
-- **From a USB stick**: `just installer::iso` builds an installer ISO that boots into a small text
-  installer: pick the flavor, the disk and whether to encrypt it, and it installs the image. Your
-  user is created on the first boot. See [installer/README.md](installer/README.md).
-- **Updates**: installed systems track `<REGISTRY>/<IMAGE_NAME>-<flavor>:latest`. Build, then
-  `just rechunk` (splits the image into small layers, so updates download less) and `just push`.
-- **On a disk**: `just install-image <file> <disk size in bytes> [flavor]` writes an image of the
-  disk's exact size. Write it to the disk from a live USB with `dd`.
-- **Roll back the OS (all flavors: cachyos, deck, gnome, htpc, kde, server)**: bootc keeps the previous deployment as its rollback deployment; it does not need a separate Btrfs snapshot. The systemd-boot menu is shown for 5 seconds at startup so you can select the previous deployment. Or run `sudo bootc rollback` and reboot to make it the next deployment.
-- **Roll back files**: the disk is btrfs, and `/var/home` is snapshotted at every boot and hourly.
-  `sudo snapper -c home list` shows the snapshots, and their files are in
-  `/var/home/.snapshots/<number>/snapshot/`: copy back what you need.
-- **Secure Boot must be off**: systemd-boot in the image is unsigned.
-- **First boot**: the console asks for a username and password, then the login screen starts.
-  That user can use `sudo` (wheel); root stays locked. On HTPC, the account is automatically
-  signed in to Plasma Bigscreen on startup.
-
-`.github/workflows/build.yml` builds every flavor daily (the list is in its `matrix`), pushes them
-to ghcr.io and, once a signing key is set up (below), signs them with cosign. `cosign.pub` is the
-public key:
-
-```shell
-cosign verify --key cosign.pub ghcr.io/lydiaperspective/lyd-bootc-arch-kde:latest
-```
-
-To set up signing, run `cosign generate-key-pair` (no password), commit your `cosign.pub` and put the
-private key in the `SIGNING_SECRET` repository secret.
-
-## Credits
-
-Built on [bootcrew/mono](https://github.com/bootcrew/mono), [bootc](https://github.com/bootc-dev/bootc),
-[Cockpit](https://cockpit-project.org/) and [cockpit-bootc](https://github.com/pbuchan-rh/cockpit-bootc).
-Licensed under the Apache License 2.0.
+See `lyd` for the exact syntax and available commands.
