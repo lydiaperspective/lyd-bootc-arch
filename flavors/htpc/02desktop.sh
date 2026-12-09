@@ -1,7 +1,7 @@
 #!/bin/bash
 set -ouex pipefail
 
-# TV-first interface: Plasma Bigscreen, without the conventional Plasma desktop shell/apps.
+# TV-first desktop: Plasma Bigscreen, selected by default in Plasma Login Manager.
 pacman -S --noconfirm \
     plasma-bigscreen \
     plasma-login-manager \
@@ -13,17 +13,18 @@ pacman -S --noconfirm \
     kdeconnect \
     xdg-desktop-portal-kde \
     qt6-wayland \
+    discover \
+    flatpak-kcm \
+    dolphin \
+    konsole \
+    ark \
     noto-fonts-cjk \
     ttf-liberation
 
-# Bigscreen needs Plasma Workspace, but not the separate plasma-desktop package.
-if pacman -Q plasma-desktop >/dev/null 2>&1; then
-    echo "Unexpected package: plasma-desktop is installed in the HTPC image." >&2
-    exit 1
-fi
-
-# Fail the build if Arch changes the Bigscreen session entry or greeter configuration.
+# Fail the build if Arch changes the Bigscreen session entry or package contents.
 test -f /usr/share/wayland-sessions/plasma-bigscreen-wayland.desktop
+
+# The login screen preselects Bigscreen; users can still choose another installed session.
 test -f /etc/plasmalogin.conf.d/10-htpc-bigscreen.conf
 
 systemctl enable \
