@@ -34,6 +34,9 @@ discover_version="$(pacman -Q discover | awk '{print $2}' | sed -E 's/-[0-9]+$//
 discover_src="$build_root/discover"
 git clone --depth 1 --branch "v${discover_version}" https://github.com/KDE/discover.git "$discover_src"
 patch -d "$discover_src" -p1 < /ctx/patches/discover-bootc.patch
+# CMake uses ECM_SOURCE_UNDER_VERSION_CONTROL to randomize plugin IIDs in git checkouts.
+# Remove checkout metadata so this build keeps the stable IID expected by Arch-installed plugins.
+rm -rf "$discover_src/.git"
 
 cmake -S "$discover_src" -B "$discover_src/build" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -56,5 +59,3 @@ test -s /usr/lib/packagekit-backend/libpk_backend_bootc.so
 test -x /usr/share/PackageKit/helpers/bootc/bootcBackend.py
 find /usr/lib -type f -name packagekit-backend.so -print -quit | grep -q .
 
-# Build-only tools are not needed at runtime.
-pacman -R --noconfirm cmake extra-cmake-modules meson ninja
