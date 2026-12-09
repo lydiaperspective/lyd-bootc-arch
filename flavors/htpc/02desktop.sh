@@ -24,8 +24,8 @@ pacman -S --noconfirm \
 # Fail the build if Arch changes the Bigscreen session entry or package contents.
 test -f /usr/share/wayland-sessions/plasma-bigscreen-wayland.desktop
 
-# The HTPC defaults to the TV interface; users can still choose another installed session.
-install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks
+# The login screen preselects Bigscreen; users can still choose another installed session.
+test -f /etc/plasmalogin.conf.d/10-htpc-bigscreen.conf
 
 systemctl enable \
     plasmalogin.service \
