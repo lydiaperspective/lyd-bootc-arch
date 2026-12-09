@@ -1,12 +1,15 @@
 #!/usr/bin/bash
 set -uo pipefail
 
+# Keep the terminal visible briefly after either success or failure.
+trap 'sleep 5' EXIT
+
 if [[ $EUID -eq 0 ]]; then
-    echo "Run this as your regular user; sudo will request permission when needed." >&2
+    echo "Run this as your regular user." >&2
     exit 1
 fi
 if [[ ! -t 0 || ! -t 1 ]]; then
-    echo "This updater needs an interactive terminal. Launch it from Steam or Konsole." >&2
+    echo "This updater needs an interactive terminal. Launch it from the desktop shortcut or Konsole." >&2
     exit 1
 fi
 if ! command -v bootc >/dev/null 2>&1; then
@@ -23,12 +26,12 @@ echo "Keep the device powered on. The new deployment will be used after a reboot
 echo
 if systemd-inhibit --what=sleep:shutdown --mode=block \
     --why="Applying a Lyd bootc image update" \
-    sudo /usr/bin/bootc upgrade; then
+    sudo -n /usr/bin/bootc upgrade; then
     echo
     echo "bootc upgrade completed. Reboot when convenient to start the new deployment."
 else
     status=$?
     echo
-    echo "bootc upgrade failed (exit status $status). Review the output above; no reboot is required for this attempt."
+    echo "bootc upgrade failed (exit status $status). Check the output above; no reboot is required for this attempt."
     exit "$status"
 fi
