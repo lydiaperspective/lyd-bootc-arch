@@ -91,7 +91,7 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
 - `lyd install group <name>`: installs the Flathub app IDs in `flatpak_groups/<name>.txt`
   into your user's Flatpak installation. Run `lyd install group` to list available groups.
 
-Drive and Podman storage commands are available on every flavor; all images include the shared `/var/lydsrv` layout and required tools. Podman itself is installed in the base image.
+Drive and Podman storage commands are available on every flavor; all images include the shared `/var/lydsrv` layout and required tools. Podman itself is installed in the base image. On the server flavor, local virtual-console logins start in `/var/lydsrv`; SSH sessions and graphical terminals keep their normal starting directory.
 
 ## Build and test in a VM
 
@@ -122,7 +122,8 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
 - **Secure Boot must be off**: systemd-boot in the image is unsigned.
 - **First boot**: the console asks for a username and password, then the login screen starts.
   That user can use `sudo` (wheel); root stays locked. On HTPC, the account is automatically
-  signed in to Plasma Bigscreen on startup.
+  signed in to Plasma Bigscreen on startup. On the server flavor, local console sessions start in
+  `/var/lydsrv`.
 
 `.github/workflows/build.yml` builds every flavor daily (the list is in its `matrix`), pushes them
 to ghcr.io and, once a signing key is set up (below), signs them with cosign. `cosign.pub` is the
