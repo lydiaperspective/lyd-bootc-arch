@@ -38,6 +38,15 @@ save_record() {
     as_root install -D -m 0644 "$filtered" "$file"
     rm -f "$tmp" "$filtered"
 }
+remove_records_by_key() {
+    local file=$1 key=$2 tmp
+    tmp=$(mktemp)
+    if as_root test -f "$file"; then
+        as_root cat "$file" | awk -F '\t' -v k="$key" '$1 != k' > "$tmp"
+        as_root install -D -m 0644 "$tmp" "$file"
+    fi
+    rm -f "$tmp"
+}
 firewalld_ready() {
     need_command firewall-cmd
     as_root systemctl is-active --quiet firewalld.service || die "Firewalld is not running. Start it with: sudo systemctl enable --now firewalld"
@@ -145,7 +154,7 @@ tailscale_remove() {
     name=$(normalize_service "$1")
     tailscale_ready
     as_root tailscale serve clear "svc:$name"
-    save_record "$tailscale_state" "$name" "" ""
+    remove_records_by_key "$tailscale_state" "$name"
     printf 'Removed Tailscale Serve configuration for svc:%s.\n' "$name"
 }
 tailscale_list() {
