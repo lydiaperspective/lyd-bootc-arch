@@ -15,6 +15,14 @@ pacman -S --noconfirm \
     tuned \
     pcp
 
+# Resolve unqualified Podman image names against Docker Hub by default.
+# Keep this server-only: other flavors can choose their own registry policy.
+install -d -m 0755 /etc/containers
+cat > /etc/containers/registries.conf <<'EOF'
+unqualified-search-registries = ["docker.io"]
+short-name-mode = "permissive"
+EOF
+
 # Open to the network: SSH (already in the default zone), Cockpit, and mDNS for <name>.local
 firewall-offline-cmd --zone=public --add-service=cockpit --add-service=mdns
 
