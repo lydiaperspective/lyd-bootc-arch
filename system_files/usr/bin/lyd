@@ -15,6 +15,12 @@ Commands:
   setup firewalld list                 List allowed ports and their descriptions (server flavor)
   setup firewalld port <port[/tcp|udp]> <add|remove> <public|tailscale> <service name>
                                        Without a protocol, apply to both TCP and UDP
+  tailscale serve add <serviceName> <localPort> <description>
+  tailscale serve remove <serviceName>
+  tailscale serve list
+  firewall add <lan|tailscale> <port/tcp|port/udp> <description>
+  firewall remove <lan|tailscale> <port[/tcp|/udp]>
+  firewall list
   install groups                       List available Flatpak groups and the apps in each group
   install group <name>                 Install the Flatpaks listed in a group
   drives add|list|edit|umount|rm       Manage data drives under /var/lydsrv/Mnt
@@ -275,6 +281,9 @@ install_flatpak_group() {
 }
 
 case "${1:-}" in
+    firewall|tailscale)
+        exec /usr/bin/bash /usr/libexec/lyd/network-management "$@"
+        ;;
     drives|pods)
         exec /usr/bin/bash /usr/libexec/lyd/storage-management "$@"
         ;;
