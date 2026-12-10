@@ -12,7 +12,8 @@ pacman -S --noconfirm \
     cockpit-storaged \
     firewalld \
     podman-compose \
-    tuned
+    tuned \
+    pcp
 
 # Open to the network: SSH (already in the default zone), Cockpit, and mDNS for <name>.local
 firewall-offline-cmd --zone=public --add-service=cockpit --add-service=mdns
