@@ -55,7 +55,8 @@ normalize_zone() {
     case "$1" in
         public|lan) printf 'public\n' ;;
         tailscale|tailnet) printf 'tailscale\n' ;;
-        *) die "Network must be 'lan'/'public' or 'tailscale'." ;;
+        both) printf 'public\ntailscale\n' ;;
+        *) die "Network must be 'lan'/'public', 'tailscale', or 'both'." ;;
     esac
 }
 ensure_tailscale_zone() {
@@ -68,33 +69,37 @@ ensure_tailscale_zone() {
 }
 firewall_add() {
     need_user
-    [[ $# -ge 3 ]] || die "Usage: lyd firewall add <lan|tailscale> <port/tcp|port/udp> <description>"
-    local zone port_spec description protocol
-    zone=$(normalize_zone "$1"); port_spec=$2; shift 2; description=$*
+    [[ $# -ge 3 ]] || die "Usage: lyd firewall add <lan|tailscale|both> <port[/tcp|/udp]> <description>"
+    local zones zone port_spec description protocol
+    zones=$(normalize_zone "$1"); port_spec=$2; shift 2; description=$*
     [[ -n "$description" && "$description" != *$'\t'* && "$description" != *$'\n'* ]] || die "Provide a description without tabs or newlines."
     parse_port_spec "$port_spec"
     firewalld_ready
-    [[ "$zone" != tailscale ]] || ensure_tailscale_zone
-    for protocol in "${PROTOCOLS[@]}"; do
-        as_root firewall-cmd --permanent --zone="$zone" --add-port="$PORT/$protocol"
-        save_record "$firewalld_state" "$zone" "$PORT/$protocol" "$description"
-        printf 'Allowed %s/%s on %s (%s).\n' "$PORT" "$protocol" "$zone" "$description"
+    for zone in $zones; do
+        [[ "$zone" != tailscale ]] || ensure_tailscale_zone
+        for protocol in "${PROTOCOLS[@]}"; do
+            as_root firewall-cmd --permanent --zone="$zone" --add-port="$PORT/$protocol"
+            save_record "$firewalld_state" "$zone" "$PORT/$protocol" "$description"
+            printf 'Allowed %s/%s on %s (%s).\n' "$PORT" "$protocol" "$zone" "$description"
+        done
     done
     as_root firewall-cmd --reload
 }
 firewall_remove() {
     need_user
-    [[ $# -eq 2 ]] || die "Usage: lyd firewall remove <lan|tailscale> <port[/tcp|/udp]>"
-    local zone=$1 port_spec=$2 protocol
-    zone=$(normalize_zone "$zone")
+    [[ $# -eq 2 ]] || die "Usage: lyd firewall remove <lan|tailscale|both> <port[/tcp|/udp]>"
+    local zones zone port_spec=$2 protocol
+    zones=$(normalize_zone "$1")
     parse_port_spec "$port_spec"
     firewalld_ready
-    for protocol in "${PROTOCOLS[@]}"; do
-        if as_root firewall-cmd --permanent --zone="$zone" --query-port="$PORT/$protocol" >/dev/null; then
-            as_root firewall-cmd --permanent --zone="$zone" --remove-port="$PORT/$protocol"
-        fi
-        save_record "$firewalld_state" "$zone" "$PORT/$protocol" ""
-        printf 'Removed %s/%s from %s.\n' "$PORT" "$protocol" "$zone"
+    for zone in $zones; do
+        for protocol in "${PROTOCOLS[@]}"; do
+            if as_root firewall-cmd --permanent --zone="$zone" --query-port="$PORT/$protocol" >/dev/null; then
+                as_root firewall-cmd --permanent --zone="$zone" --remove-port="$PORT/$protocol"
+            fi
+            save_record "$firewalld_state" "$zone" "$PORT/$protocol" ""
+            printf 'Removed %s/%s from %s.\n' "$PORT" "$protocol" "$zone"
+        done
     done
     as_root firewall-cmd --reload
 }
@@ -184,10 +189,11 @@ Usage:
       Remove all Serve endpoints for that service.
   lyd tailscale serve list
       List configured Serve services and their descriptions.
-  lyd firewall add <lan|tailscale> <port/tcp|port/udp> <description>
-      Add a permanent Firewalld rule. 'lan' maps to the public zone.
-  lyd firewall remove <lan|tailscale> <port[/tcp|/udp]>
-      Remove a rule; without a protocol, removes both TCP and UDP.
+  lyd firewall add <lan|tailscale|both> <port[/tcp|/udp]> <description>
+      Add a permanent Firewalld rule; 'both' applies to public and tailscale zones.
+      Without a protocol, applies both TCP and UDP.
+  lyd firewall remove <lan|tailscale|both> <port[/tcp|/udp]>
+      Remove a rule; 'both' targets both zones and no protocol targets TCP and UDP.
   lyd firewall list
       List allowed ports and service entries by zone.
 HELP

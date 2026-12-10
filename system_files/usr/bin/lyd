@@ -18,7 +18,7 @@ Commands:
   tailscale serve add <serviceName> <localPort> <description>
   tailscale serve remove <serviceName>
   tailscale serve list
-  firewall add <lan|tailscale> <port/tcp|port/udp> <description>
+  firewall add <lan|tailscale|both> <port[/tcp|/udp]> <description> (no protocol = TCP + UDP)
   firewall remove <lan|tailscale> <port[/tcp|/udp]>
   firewall list
   install groups                       List available Flatpak groups and the apps in each group
