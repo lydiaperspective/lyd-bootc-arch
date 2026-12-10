@@ -24,3 +24,4 @@ systemctl enable \
     cockpit.socket \
     firewalld.service \
     tuned.service \
+    pmlogger.service \
