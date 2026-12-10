@@ -48,7 +48,11 @@ pacman -S --noconfirm --needed \
     noto-fonts-cjk \
     ttf-liberation \
     discover \
-    flatpak-kcm
+    flatpak-kcm \
+    xorg-xdpyinfo
+
+# Install the SteamOS-style Nested Desktop launcher and its resolution-detection dependency.
+install -Dm755 /ctx/apps/steamos-nested-desktop.sh /usr/bin/steamos-nested-desktop
 
 # Keep CachyOS's KWin defaults while enabling the Deck's virtual keyboard.
 kwriteconfig6 --file /etc/xdg/kwinrc --group Wayland --key InputMethod /usr/share/applications/org.kde.plasma.keyboard.desktop

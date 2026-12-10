@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Nested Desktop
+Comment=Launch a Plasma desktop inside Steam Game Mode
+Exec=/usr/bin/steamos-nested-desktop
+Icon=plasma
+Terminal=false
+Type=Application
+Categories=System;
+StartupNotify=false
