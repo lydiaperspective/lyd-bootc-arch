@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# Lyd network management: Tailscale Services and Firewalld rules.
+set -Eeuo pipefail
+
+firewalld_state=/var/lib/lyd/firewalld-ports.tsv
+tailscale_state=/var/lib/lyd/tailscale-services.tsv
+
+die() { printf 'lyd: %s\n' "$*" >&2; exit 1; }
+as_root() {
+    if (( EUID == 0 )); then "$@"; else sudo "$@"; fi
+}
+need_user() { (( EUID != 0 )) || die "Run lyd as your regular user, not with sudo."; }
+need_command() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed on this image."; }
+valid_port() {
+    [[ "$1" =~ ^[0-9]{1,5}$ ]] || return 1
+    local n=$((10#$1))
+    (( n >= 1 && n <= 65535 ))
+}
+parse_port_spec() {
+    local spec=$1
+    if [[ "$spec" =~ ^([0-9]{1,5})/([Tt][Cc][Pp]|[Uu][Dd][Pp])$ ]]; then
+        PORT=$((10#${BASH_REMATCH[1]}))
+        PROTOCOLS=( "${BASH_REMATCH[2],,}" )
+    elif valid_port "$spec"; then
+        PORT=$((10#$spec))
+        PROTOCOLS=(tcp udp)
+    else
+        die "Port must be 1-65535, optionally followed by /tcp or /udp."
+    fi
+    (( PORT >= 1 && PORT <= 65535 )) || die "Port must be between 1 and 65535."
+}
+save_record() {
+    local file=$1 key1=$2 key2=$3 value=$4 tmp filtered
+    tmp=$(mktemp); filtered=$(mktemp)
+    if as_root test -f "$file"; then as_root cat "$file" > "$tmp"; fi
+    awk -F '\t' -v a="$key1" -v b="$key2" '$1 != a || $2 != b' "$tmp" > "$filtered"
+    if [[ -n "$value" ]]; then printf '%s\t%s\t%s\n' "$key1" "$key2" "$value" >> "$filtered"; fi
+    as_root install -D -m 0644 "$filtered" "$file"
+    rm -f "$tmp" "$filtered"
+}
+remove_records_by_key() {
+    local file=$1 key=$2 tmp
+    tmp=$(mktemp)
+    if as_root test -f "$file"; then
+        as_root cat "$file" | awk -F '\t' -v k="$key" '$1 != k' > "$tmp"
+        as_root install -D -m 0644 "$tmp" "$file"
+    fi
+    rm -f "$tmp"
+}
+firewalld_ready() {
+    need_command firewall-cmd
+    as_root systemctl is-active --quiet firewalld.service || die "Firewalld is not running. Start it with: sudo systemctl enable --now firewalld"
+}
+normalize_zone() {
+    case "$1" in
+        public|lan) printf 'public\n' ;;
+        tailscale|tailnet) printf 'tailscale\n' ;;
+        *) die "Network must be 'lan'/'public' or 'tailscale'." ;;
+    esac
+}
+ensure_tailscale_zone() {
+    local zones
+    zones=$(as_root firewall-cmd --permanent --get-zones)
+    if ! grep -qw tailscale <<< "$zones"; then
+        as_root firewall-cmd --permanent --new-zone=tailscale
+    fi
+    as_root firewall-cmd --permanent --zone=tailscale --change-interface=tailscale0
+}
+firewall_add() {
+    need_user
+    [[ $# -ge 3 ]] || die "Usage: lyd firewall add <lan|tailscale> <port/tcp|port/udp> <description>"
+    local zone port_spec description protocol
+    zone=$(normalize_zone "$1"); port_spec=$2; shift 2; description=$*
+    [[ -n "$description" && "$description" != *$'\t'* && "$description" != *$'\n'* ]] || die "Provide a description without tabs or newlines."
+    parse_port_spec "$port_spec"
+    firewalld_ready
+    [[ "$zone" != tailscale ]] || ensure_tailscale_zone
+    for protocol in "${PROTOCOLS[@]}"; do
+        as_root firewall-cmd --permanent --zone="$zone" --add-port="$PORT/$protocol"
+        save_record "$firewalld_state" "$zone" "$PORT/$protocol" "$description"
+        printf 'Allowed %s/%s on %s (%s).\n' "$PORT" "$protocol" "$zone" "$description"
+    done
+    as_root firewall-cmd --reload
+}
+firewall_remove() {
+    need_user
+    [[ $# -eq 2 ]] || die "Usage: lyd firewall remove <lan|tailscale> <port[/tcp|/udp]>"
+    local zone=$1 port_spec=$2 protocol
+    zone=$(normalize_zone "$zone")
+    parse_port_spec "$port_spec"
+    firewalld_ready
+    for protocol in "${PROTOCOLS[@]}"; do
+        if as_root firewall-cmd --permanent --zone="$zone" --query-port="$PORT/$protocol" >/dev/null; then
+            as_root firewall-cmd --permanent --zone="$zone" --remove-port="$PORT/$protocol"
+        fi
+        save_record "$firewalld_state" "$zone" "$PORT/$protocol" ""
+        printf 'Removed %s/%s from %s.\n' "$PORT" "$protocol" "$zone"
+    done
+    as_root firewall-cmd --reload
+}
+firewall_list() {
+    need_user
+    firewalld_ready
+    local zones zone ports services item description service info service_ports
+    printf '%-12s %-14s %s\n' NETWORK PORT DESCRIPTION
+    printf '%-12s %-14s %s\n' '------------' '--------------' '------------------------------'
+    zones=$(as_root firewall-cmd --get-zones)
+    for zone in $zones; do
+        ports=$(as_root firewall-cmd --zone="$zone" --list-ports)
+        services=$(as_root firewall-cmd --zone="$zone" --list-services)
+        for item in $ports; do
+            description=$(as_root awk -F '\t' -v z="$zone" -v p="$item" '$1==z && $2==p {print $3; exit}' "$firewalld_state" 2>/dev/null || true)
+            [[ -n "$description" ]] || description="(no description)"
+            printf '%-12s %-14s %s\n' "$zone" "$item" "$description"
+        done
+        for service in $services; do
+            info=$(as_root firewall-cmd --info-service="$service")
+            service_ports=$(awk -F': ' '/^[[:space:]]*ports:/ {print $2}' <<< "$info")
+            if [[ -n "$service_ports" ]]; then
+                for item in $service_ports; do printf '%-12s %-14s %s (service)\n' "$zone" "$item" "$service"; done
+            else
+                printf '%-12s %-14s %s\n' "$zone" service "$service"
+            fi
+        done
+    done
+}
+normalize_service() {
+    local name=$1
+    name=${name#svc:}
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$ ]] || die "Invalid service name. Use letters, numbers, hyphens or underscores."
+    printf '%s\n' "$name"
+}
+tailscale_ready() {
+    need_command tailscale
+    as_root tailscale status >/dev/null 2>&1 || die "Tailscale is not connected. Join this server to your tailnet first."
+}
+tailscale_add() {
+    need_user
+    [[ $# -ge 3 ]] || die "Usage: lyd tailscale serve add <serviceName> <localPort> <description>"
+    local name port description
+    name=$(normalize_service "$1"); port=$2; shift 2; description=$*
+    valid_port "$port" || die "Local port must be between 1 and 65535."
+    port=$((10#$port))
+    [[ -n "$description" && "$description" != *$'\t'* && "$description" != *$'\n'* ]] || die "Provide a description without tabs or newlines."
+    tailscale_ready
+    as_root tailscale serve --service="svc:$name" --https=443 "http://127.0.0.1:$port"
+    save_record "$tailscale_state" "$name" "$port" "$description"
+    printf 'Configured https://svc:%s on port 443 -> http://127.0.0.1:%s (%s).\n' "$name" "$port" "$description"
+}
+tailscale_remove() {
+    need_user
+    [[ $# -eq 1 ]] || die "Usage: lyd tailscale serve remove <serviceName>"
+    local name
+    name=$(normalize_service "$1")
+    tailscale_ready
+    as_root tailscale serve clear "svc:$name"
+    remove_records_by_key "$tailscale_state" "$name"
+    printf 'Removed Tailscale Serve configuration for svc:%s.\n' "$name"
+}
+tailscale_list() {
+    need_user
+    tailscale_ready
+    need_command jq
+    local config
+    config=$(as_root tailscale serve get-config --all) || die "Could not read Tailscale Serve configuration."
+    printf '%-24s %-12s %-34s %s\n' SERVICE BACKEND DESCRIPTION
+    printf '%-24s %-12s %-34s %s\n' '------------------------' '------------' '----------------------------------' '----------------'
+    while IFS=$'\t' read -r service endpoint target; do
+        [[ -n "$service" ]] || continue
+        local name port description
+        name=${service#svc:}
+        port=$(sed -nE 's#^https?://127\.0\.0\.1:([0-9]+).*#\1#p' <<< "$target")
+        description=$(as_root awk -F '\t' -v n="$name" -v p="$port" '$1==n && $2==p {print $3; exit}' "$tailscale_state" 2>/dev/null || true)
+        [[ -n "$description" ]] || description="(no description)"
+        printf '%-24s %-12s %-34s %s\n' "$service" "${port:--}" "$endpoint -> $target" "$description"
+    done < <(jq -r '.services // {} | to_entries[] | .key as $svc | (.value.endpoints // {}) | to_entries[] | [$svc, .key, .value] | @tsv' <<< "$config")
+}
+usage() {
+    cat <<'HELP'
+Usage:
+  lyd tailscale serve add <serviceName> <localPort> <description>
+      Publish http://127.0.0.1:<localPort> as HTTPS port 443 for svc:<serviceName>.
+  lyd tailscale serve remove <serviceName>
+      Remove all Serve endpoints for that service.
+  lyd tailscale serve list
+      List configured Serve services and their descriptions.
+  lyd firewall add <lan|tailscale> <port/tcp|port/udp> <description>
+      Add a permanent Firewalld rule. 'lan' maps to the public zone.
+  lyd firewall remove <lan|tailscale> <port[/tcp|/udp]>
+      Remove a rule; without a protocol, removes both TCP and UDP.
+  lyd firewall list
+      List allowed ports and service entries by zone.
+HELP
+}
+case "${1:-}" in
+    firewall)
+        case "${2:-}" in
+            add) shift 2; firewall_add "$@" ;;
+            remove) shift 2; firewall_remove "$@" ;;
+            list) [[ $# -eq 2 ]] || die "Usage: lyd firewall list"; firewall_list ;;
+            *) usage >&2; exit 2 ;;
+        esac
+        ;;
+    tailscale)
+        [[ "${2:-}" == serve ]] || { usage >&2; exit 2; }
+        case "${3:-}" in
+            add) shift 3; tailscale_add "$@" ;;
+            remove) shift 3; tailscale_remove "$@" ;;
+            list) [[ $# -eq 3 ]] || die "Usage: lyd tailscale serve list"; tailscale_list ;;
+            *) usage >&2; exit 2 ;;
+        esac
+        ;;
+    help|-h|--help|"") usage ;;
+    *) die "Unknown network command: $*" ;;
+esac
