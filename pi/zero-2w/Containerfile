@@ -56,8 +56,8 @@ RUN set -eux; \
     DTB_SRC=/boot; \
     test -s "$DTB_SRC/bcm2710-rpi-zero-2-w.dtb"; \
     install -d "/usr/lib/modules/$KVER/dtbs/overlays"; \
-    find "$DTB_SRC" -maxdepth 1 -type f -name '*.dtb' -exec cp -a '{}' "/usr/lib/modules/$KVER/dtbs/" \\;; \
-    find "$DTB_SRC/overlays" -maxdepth 1 -type f \\( -name '*.dtbo' -o -name 'README' \\) -exec cp -a '{}' "/usr/lib/modules/$KVER/dtbs/overlays/" \\;; \
+    find "$DTB_SRC" -maxdepth 1 -type f -name '*.dtb' -exec cp -a '{}' "/usr/lib/modules/$KVER/dtbs/" \;; \
+    find "$DTB_SRC/overlays" -maxdepth 1 -type f \( -name '*.dtbo' -o -name 'README' \) -exec cp -a '{}' "/usr/lib/modules/$KVER/dtbs/overlays/" \;; \
     install -d /usr/lib/ostree-boot; \
     find /boot -maxdepth 1 -type f \( -name '*.bin' -o -name '*.elf' -o -name '*.dat' \) -exec cp -a '{}' /usr/lib/ostree-boot/ \;; \
     test -s /usr/lib/ostree-boot/start.elf; \
