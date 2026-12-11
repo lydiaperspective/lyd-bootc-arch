@@ -8,6 +8,7 @@ RUN set -eux; \
     pacman-key --init; \
     pacman-key --populate archlinuxarm; \
     if pacman -Qq linux-aarch64 >/dev/null 2>&1; then pacman -Rdd --noconfirm linux-aarch64; fi; \
+    if pacman -Qq uboot-raspberrypi >/dev/null 2>&1; then pacman -Rdd --noconfirm uboot-raspberrypi; fi; \
     pacman -Syu --noconfirm --needed \
       base \
       linux-rpi \
