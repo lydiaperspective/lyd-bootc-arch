@@ -30,9 +30,29 @@ fi
 for command in curl gpg bsdtar podman parted losetup mkfs.vfat mkfs.ext4 xz sha256sum; do
   command -v "$command" >/dev/null || { echo "Missing required command: $command" >&2; exit 1; }
 done
-[[ -d "$ROOTFS" ]] || { echo "Missing verified rootfs at $ROOTFS" >&2; exit 1; }
-
 mkdir -p "$WORK_DIR" "$ROOT_MNT" "$FW_MNT"
+if [[ ! -d "$ROOTFS" || -z "$(find "$ROOTFS" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+  echo "Downloading and verifying the official Arch Linux ARM AArch64 root filesystem..."
+  TARBALL="$WORK_DIR/ArchLinuxARM-rpi-aarch64-latest.tar.gz"
+  SIGNATURE="$TARBALL.sig"
+  GNUPGHOME="$WORK_DIR/gnupg"
+  mkdir -p "$GNUPGHOME"
+  chmod 0700 "$GNUPGHOME"
+  curl --fail --location --retry 3 --output "$TARBALL" \
+    http://os.archlinuxarm.org/os/ArchLinuxARM-rpi-aarch64-latest.tar.gz
+  curl --fail --location --retry 3 --output "$SIGNATURE" \
+    http://os.archlinuxarm.org/os/ArchLinuxARM-rpi-aarch64-latest.tar.gz.sig
+  gpg --homedir "$GNUPGHOME" --batch --import "$ROOT_DIR/archlinuxarm-builder-signing-key.asc"
+  FINGERPRINT="$(gpg --homedir "$GNUPGHOME" --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
+  [[ "$FINGERPRINT" == "68B3537F39A313B3E574D06777193F152BDBE6A6" ]] || {
+    echo "Unexpected Arch Linux ARM signing-key fingerprint: $FINGERPRINT" >&2
+    exit 1
+  }
+  gpg --homedir "$GNUPGHOME" --batch --verify "$SIGNATURE" "$TARBALL"
+  rm -rf "$ROOTFS"
+  mkdir -p "$ROOTFS"
+  bsdtar -xpf "$TARBALL" -C "$ROOTFS"
+fi
 
 echo "Building the Arch Linux ARM bootc OCI image..."
 podman build --network=host --arch arm64 -t "$LOCAL_IMAGE" -f "$ROOT_DIR/Containerfile" "$ROOT_DIR"
@@ -45,7 +65,6 @@ if [[ "$PUBLISH_IMAGE" == "true" ]]; then
   }
   printf '%s' "$GITHUB_TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
   podman tag "$LOCAL_IMAGE" "$REMOTE_IMAGE"
-  podman push "$REMOTE_IMAGE"
   IMAGE_REF="$REMOTE_IMAGE"
 fi
 
@@ -115,6 +134,13 @@ umount "$BOOT_MNT"
 umount "$ROOT_MNT"
 losetup -d "$LOOPDEV"
 LOOPDEV=""
+
+if [[ "$PUBLISH_IMAGE" == "true" ]]; then
+  VERSIONED_IMAGE="${REMOTE_IMAGE%:latest}:$(date -u +%Y%m%d)-${GITHUB_SHA:0:7}"
+  podman tag "$REMOTE_IMAGE" "$VERSIONED_IMAGE"
+  podman push "$REMOTE_IMAGE"
+  podman push "$VERSIONED_IMAGE"
+fi
 
 echo "Compressing the raw SD-card image..."
 xz --threads=0 --compress --keep -- "$IMAGE"
