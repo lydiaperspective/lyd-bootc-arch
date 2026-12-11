@@ -1,7 +1,7 @@
 # Copy this file to the CIDATA partition as /wpa_supplicant.conf
 # Set your country code, SSID, and password before first boot.
 country=CA
-ctrl_interface=DIR=\/run\/wpa_supplicant GROUP=wheel
+ctrl_interface=DIR=/run/wpa_supplicant GROUP=wheel
 update_config=1
 
 network={
