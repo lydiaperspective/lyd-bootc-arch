@@ -1,36 +1,76 @@
-# Lyd Pi Zero 2 W
+# Lyd Pi Zero 2 W — Arch Linux ARM bootc
 
-A small, headless Arch Linux ARM system for the Raspberry Pi Zero 2 W. This is a separate ARM64 root-filesystem and SD-card image build; it does not use the x86 bootc Containerfile or installer.
+Experimental headless Arch Linux ARM image for the Raspberry Pi Zero 2 W (512 MiB RAM).
+Unlike the retired rootfs-only builder, this image is an OCI bootable container managed by
+bootc/OSTree. Updates are delivered through the image reference configured at install time.
 
-## Included
+## Build and CI
 
-- Arch Linux ARM AArch64 userspace from the official Raspberry Pi AArch64 root filesystem
-- OpenSSH for remote administration
-- systemd-networkd and a first-boot Wi-Fi setup hook
-- Tailscale, Avahi/mDNS, and small command-line diagnostics (htop, tmux, jq, rsync)
-- No desktop environment and no container engine, to keep the footprint modest on the Zero 2 W's 512 MiB RAM
+The **Build Pi Zero 2 W** workflow runs on a native ARM64 GitHub runner. It:
 
-## Build
+1. downloads the official Arch Linux ARM Raspberry Pi AArch64 root filesystem;
+2. verifies the upstream OpenPGP signature against the vendored Arch Linux ARM build key;
+3. builds the bootc OCI image and checks it with `bootc container lint`;
+4. installs it to an SD-card layout and synchronizes OSTree deployments to the Raspberry Pi's
+   native VideoCore firmware boot partition;
+5. uploads a compressed raw SD-card image and SHA-256 checksum.
 
-The image is built on a native ARM64 GitHub Actions runner. Run the dedicated **Build Pi Zero 2 W** workflow manually, or use the artifact produced by a pull-request build.
+The workflow has a `workflow_dispatch` trigger for manual builds. A successful main-branch
+run also publishes `ghcr.io/lydiaperspective/lyd-pi-zero-2w:latest`. Pull-request builds do
+not publish packages.
 
-The output is an 8 GiB raw SD-card image compressed as `lyd-pi-zero-2w.img.xz`, plus a SHA-256 checksum. Use a microSD card at least 8 GiB.
+## SD-card layout
 
-## First boot
+The generated 8 GiB image uses an MBR partition table:
 
-1. Write `lyd-pi-zero-2w.img.xz` to a microSD card with Raspberry Pi Imager (use its custom image option) or another image-writing utility.
-2. Before inserting the card into the Pi, open the FAT32 partition named `LYDBOOT`.
-3. Copy `/lyd/wpa_supplicant.conf.example` to `/lyd/wpa_supplicant.conf`.
-4. Edit the copied file: set your Wi-Fi country code, network name (SSID), and Wi-Fi password. Keep the quotes around the SSID and password.
-5. Safely eject the card, insert it into the Pi Zero 2 W, and power it on. Give the first boot a few minutes.
-6. The Arch Linux ARM base image provides the initial `alarm` account. Its initial password is `alarm`; change it immediately after your first login. SSH is enabled. Find the Pi's DHCP address in your router, then connect with `ssh alarm@<address>`.
-7. To join Tailscale, run `sudo tailscale up` after connecting.
+| Partition | Format | Purpose |
+|---|---|---|
+| 1 | FAT32, label `CIDATA` | VideoCore firmware and cloud-init NoCloud seed |
+| 2 | ext4, label `boot` | OSTree boot entries and deployment kernel/initramfs |
+| 3 | ext4, label `root` | bootc/OSTree system |
 
-If Wi-Fi is not configured before the first boot, the system remains accessible through a supported USB Ethernet adapter or local serial console; the Wi-Fi setup service will skip configuration until the file is present. After adding the file, reboot to apply it.
+The Pi firmware does not provide UEFI. The image therefore uses the native Pi firmware and
+an OSTree deployment synchronization hook rather than the x86 EFI/systemd-boot path. The
+hook is run after staged OSTree deployments are finalized so the firmware points at the
+selected deployment. The image uses the OSTree backend, not the composefs backend.
 
-## Notes
+## First boot provisioning
 
-- This target is experimental until the image has been boot-tested on physical Pi Zero 2 W hardware.
-- The official Arch Linux ARM AArch64 Raspberry Pi root filesystem is used as the base. Its platform instructions identify the Zero 2 W as ARMv8/AArch64 and describe this image path as using the mainline kernel and U-Boot.
-- The Pi Zero 2 W has 512 MiB RAM. Keep workloads small; this image intentionally excludes desktop packages and Podman.
-- Do not expose SSH directly to the public internet. Prefer Tailscale or a trusted LAN.
+Before powering on the Pi:
+
+1. Flash `lyd-pi-zero-2w.img.xz` to a microSD card (8 GiB or larger).
+2. Open the FAT32 `CIDATA` partition on your computer.
+3. Edit `user-data` and replace `REPLACE_WITH_YOUR_PUBLIC_KEY` with your own SSH public key.
+   The initial `alarm` account is created locked; password SSH and root login are disabled.
+4. If using Wi-Fi, copy `wpa_supplicant.conf.example` to `wpa_supplicant.conf`, then edit
+   the country, SSID, and password. The system applies it on first boot. If Wi-Fi is not
+   configured, use a supported USB Ethernet adapter or serial console.
+5. Safely eject the card, insert it into the Pi Zero 2 W, and power it on.
+
+Find the DHCP address in your router and connect with `ssh alarm@<address>`. Tailscale is
+enabled; join it with `sudo tailscale up`. Avahi provides mDNS discovery.
+
+## Updating
+
+On the Pi, run:
+
+```sh
+sudo bootc upgrade
+sudo reboot
+```
+
+The image tracks `ghcr.io/lydiaperspective/lyd-pi-zero-2w:latest`. The Raspberry Pi firmware
+boot hook synchronizes the staged OSTree deployment into its firmware-readable boot slot.
+Use a clean reboot after an upgrade.
+
+## Important limitations
+
+- This is experimental until it has been boot-tested on physical Pi Zero 2 W hardware.
+- CI validates image construction, the bootc container layout, and disk-image assembly; CI
+  cannot prove the board's firmware, Wi-Fi, or SD host controller boots correctly.
+- The target is Arch Linux ARM AArch64 and uses its `linux-rpi` kernel and Raspberry Pi
+  firmware packages. The build explicitly checks for the Zero 2 W device tree.
+- Firmware updates are not fully handled by bootc. Re-image when the Pi firmware package
+  changes in a way that requires updating the FAT firmware files.
+- The 512 MiB memory limit makes this a small server target. It intentionally excludes a
+  desktop environment and container engine.
