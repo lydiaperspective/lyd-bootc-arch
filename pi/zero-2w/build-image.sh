@@ -35,6 +35,11 @@ echo "Configuring the ARM64 root filesystem on the native ARM64 runner..."
 sudo install -d "$ROOTFS/etc/systemd/network" "$ROOTFS/etc/systemd/system" \
     "$ROOTFS/usr/local/sbin" "$ROOTFS/boot/lyd"
 
+# The base image may point resolv.conf at systemd-resolved's runtime stub, which
+# is not running inside this build chroot. Use the runner's resolver for pacman.
+sudo rm -f "$ROOTFS/etc/resolv.conf"
+sudo cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+
 # Initialize/populate the Arch Linux ARM keyring before updating packages.
 sudo chroot "$ROOTFS" /bin/bash -euc '
     pacman-key --init
