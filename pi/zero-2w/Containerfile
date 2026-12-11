@@ -1,0 +1,107 @@
+# Arch Linux ARM bootc image for Raspberry Pi Zero 2 W.
+# Build context contains a signature-verified Arch Linux ARM rootfs/ directory.
+FROM scratch AS system
+COPY rootfs/ /
+
+RUN set -eux; \
+    sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf; \
+    pacman-key --init; \
+    pacman-key --populate archlinuxarm; \
+    pacman -Syu --noconfirm --needed \
+      base \
+      linux-rpi \
+      raspberrypi-bootloader \
+      firmware-raspberrypi \
+      ostree \
+      dracut \
+      bubblewrap \
+      skopeo \
+      jq \
+      cloud-init \
+      openssh \
+      sudo \
+      wpa_supplicant \
+      wireless-regdb \
+      avahi \
+      tailscale \
+      htop \
+      tmux \
+      rsync
+
+FROM system AS bootc-builder
+RUN pacman -S --noconfirm --needed make git rust go-md2man pkgconf
+RUN git clone --depth 1 https://github.com/bootc-dev/bootc.git /build/bootc && \
+    make -C /build/bootc bin install install-ostree-hooks DESTDIR=/output \
+      CARGO_OPTIONS="--no-default-features --features install-to-disk"
+
+FROM system AS final
+COPY --from=bootc-builder /output/ /
+LABEL containers.bootc="1"
+LABEL ostree.bootable="1"
+
+RUN set -eux; \
+    install -d /usr/lib/ostree /sysroot /usr/lib/tmpfiles.d; \
+    printf '[sysroot]\nreadonly = true\n\n[composefs]\nenabled = false\n' > /usr/lib/ostree/prepare-root.conf; \
+    sed -i -E 's@^[# ]*DBPath[[:space:]]*=.*@DBPath = /usr/lib/pacman@' /etc/pacman.conf; \
+    install -d /usr/lib; \
+    if [ -d /var/lib/pacman ]; then mv /var/lib/pacman /usr/lib/pacman; fi; \
+    rm -rf /var/cache/pacman/pkg/*; \
+    KVER="$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | head -n1)"; \
+    test -n "$KVER"; \
+    test -s /boot/kernel8.img; \
+    install -Dm0644 /boot/kernel8.img "/usr/lib/modules/$KVER/vmlinuz"; \
+    DTB_SRC="/usr/share/raspberrypi2-kernel-arch/$KVER/boot"; \
+    test -s "$DTB_SRC/bcm2710-rpi-zero-2-w.dtb"; \
+    install -d "/usr/lib/modules/$KVER/dtbs/overlays"; \
+    cp -a "$DTB_SRC"/*.dtb "/usr/lib/modules/$KVER/dtbs/"; \
+    cp -a "$DTB_SRC/overlays/." "/usr/lib/modules/$KVER/dtbs/overlays/"; \
+    install -d /usr/lib/ostree-boot; \
+    find /boot -maxdepth 1 -type f \( -name '*.bin' -o -name '*.elf' -o -name '*.dat' \) -exec cp -a '{}' /usr/lib/ostree-boot/ \;; \
+    test -s /usr/lib/ostree-boot/start.elf; \
+    rm -rf /boot/* /var/log /home /root /usr/local /srv /opt /mnt /var; \
+    install -d /sysroot /var /run /usr/lib/systemd/system/ostree-finalize-staged.service.d; \
+    ln -sT sysroot/ostree /ostree; \
+    ln -sT var/home /home; \
+    ln -sT var/roothome /root; \
+    ln -sT var/usrlocal /usr/local; \
+    ln -sT var/srv /srv; \
+    ln -sT var/opt /opt; \
+    ln -sT var/mnt /mnt; \
+    printf '%s\n' \
+      'd /var/home 0755 root root -' \
+      'd /var/roothome 0700 root root -' \
+      'd /var/usrlocal 0755 root root -' \
+      'd /var/srv 0755 root root -' \
+      'd /var/opt 0755 root root -' \
+      'd /var/mnt 0755 root root -' \
+      'd /var/log/journal 0755 root root -' \
+      'd /run/media 0755 root root -' \
+      > /usr/lib/tmpfiles.d/bootc-base-dirs.conf; \
+    userdel -r alarm 2>/dev/null || true; \
+    usermod -p '!' root; \
+    printf 'uninitialized\n' > /etc/machine-id; \
+    printf 'lyd-pi-zero-2w\n' > /etc/hostname; \
+    install -d /etc/systemd/network /etc/wpa_supplicant /usr/local/sbin; \
+    printf '[Match]\nName=wlan0\n\n[Network]\nDHCP=yes\nIPv6AcceptRA=yes\n' > /etc/systemd/network/25-wireless.network; \
+    printf '#!/bin/sh\nset -eu\nMNT=/run/lyd-cidata\nmkdir -p "$MNT"\nif ! mountpoint -q "$MNT"; then mount -o ro /dev/disk/by-label/CIDATA "$MNT" || exit 0; fi\nif [ -s "$MNT/wpa_supplicant.conf" ]; then install -D -o root -g root -m 0600 "$MNT/wpa_supplicant.conf" /etc/wpa_supplicant/wpa_supplicant-wlan0.conf; systemctl enable --now wpa_supplicant@wlan0.service; else echo "No Wi-Fi config on CIDATA; skipping."; fi\n' > /usr/local/sbin/lyd-pi-wifi-setup; \
+    chmod 0755 /usr/local/sbin/lyd-pi-wifi-setup; \
+    printf '[Unit]\nDescription=Apply Lyd Pi Wi-Fi configuration from the CIDATA partition\nAfter=local-fs.target systemd-udev-settle.service systemd-networkd.service\nWants=systemd-networkd.service\nConditionPathExists=/dev/disk/by-label/CIDATA\n\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/lyd-pi-wifi-setup\nRemainAfterExit=yes\n\n[Install]\nWantedBy=multi-user.target\n' > /usr/lib/systemd/system/lyd-pi-wifi-setup.service; \
+    printf '[Service]\nExecStop=\nExecStop=/usr/bin/rpi-bootc-bootloader finalize-staged\n' > /usr/lib/systemd/system/ostree-finalize-staged.service.d/rpi-bootc-bootloader.conf; \
+    mkdir -p /etc/dracut.conf.d; \
+    printf 'add_dracutmodules+=" ostree systemd "\n' > /etc/dracut.conf.d/ostree.conf; \
+    dracut --force --no-hostonly "/usr/lib/modules/$KVER/initramfs.img" "$KVER"; \
+    systemctl --root=/ enable sshd.service systemd-networkd.service systemd-resolved.service systemd-timesyncd.service avahi-daemon.service tailscaled.service lyd-pi-wifi-setup.service cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service; \
+    systemctl --root=/ mask systemd-firstboot.service; \
+    rm -rf /etc/ssh; \
+    install -d /etc/cloud/cloud.cfg.d; \
+    printf 'datasource_list: [ NoCloud, None ]\n' > /etc/cloud/cloud.cfg.d/90-lyd-datasource.cfg; \
+    ln -sfn /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+
+ARG RPI_BOOTC_BOOTLOADER_VERSION=v0.0.8
+RUN curl --fail --location --retry 3 \
+      "https://raw.githubusercontent.com/kfox1111/rpi-bootc-bootloader/${RPI_BOOTC_BOOTLOADER_VERSION}/rpi-bootc-bootloader" \
+      -o /usr/bin/rpi-bootc-bootloader && chmod 0755 /usr/bin/rpi-bootc-bootloader
+
+RUN bootc container lint
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
