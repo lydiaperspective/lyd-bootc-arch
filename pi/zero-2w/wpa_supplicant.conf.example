@@ -1,0 +1,10 @@
+# Copy this file to the boot partition as /lyd/wpa_supplicant.conf
+# Replace the country, SSID, and password before first boot.
+country=CA
+ctrl_interface=DIR=/run/wpa_supplicant GROUP=wheel
+update_config=1
+
+network={
+    ssid="YOUR_WIFI_NETWORK_NAME"
+    psk="YOUR_WIFI_PASSWORD"
+}
