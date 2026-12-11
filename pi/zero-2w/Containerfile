@@ -76,6 +76,7 @@ RUN set -eux; \
       'd /var/opt 0755 root root -' \
       'd /var/mnt 0755 root root -' \
       'd /var/log/journal 0755 root root -' \
+      'd /var/cache/pacman/pkg 0755 root root -' \
       'd /run/media 0755 root root -' \
       > /usr/lib/tmpfiles.d/bootc-base-dirs.conf; \
     userdel -r alarm 2>/dev/null || true; \
