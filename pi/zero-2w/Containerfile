@@ -26,7 +26,8 @@ RUN set -eux; \
       tailscale \
       htop \
       tmux \
-      rsync
+      rsync \\
+      curl
 
 FROM system AS bootc-builder
 RUN pacman -S --noconfirm --needed make git rust go-md2man pkgconf
@@ -63,7 +64,7 @@ RUN set -eux; \
     ln -sT sysroot/ostree /ostree; \
     ln -sT var/home /home; \
     ln -sT var/roothome /root; \
-    ln -sT var/usrlocal /usr/local; \
+    ln -sT ../var/usrlocal /usr/local; \
     ln -sT var/srv /srv; \
     ln -sT var/opt /opt; \
     ln -sT var/mnt /mnt; \
@@ -92,7 +93,7 @@ RUN set -eux; \
     dracut --force --no-hostonly "/usr/lib/modules/$KVER/initramfs.img" "$KVER"; \
     systemctl --root=/ enable sshd.service systemd-networkd.service systemd-resolved.service systemd-timesyncd.service avahi-daemon.service tailscaled.service lyd-pi-wifi-setup.service cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service; \
     systemctl --root=/ mask systemd-firstboot.service; \
-    rm -rf /etc/ssh; \
+    rm -f /etc/ssh/ssh_host_*; \
     install -d /etc/cloud/cloud.cfg.d; \
     printf 'datasource_list: [ NoCloud, None ]\n' > /etc/cloud/cloud.cfg.d/90-lyd-datasource.cfg; \
     ln -sfn /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
