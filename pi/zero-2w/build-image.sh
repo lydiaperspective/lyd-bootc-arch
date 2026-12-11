@@ -12,8 +12,15 @@ IMAGE_SIZE="${IMAGE_SIZE:-8G}"
 BOOT_SIZE_MIB=256
 LOOPDEV=""
 
+unmount_chroot() {
+    for name in run sys proc dev; do
+        sudo umount -R "$ROOTFS/$name" 2>/dev/null || true
+    done
+}
+
 cleanup() {
     set +e
+    unmount_chroot
     mountpoint -q "$BOOT_MNT" && sudo umount "$BOOT_MNT"
     mountpoint -q "$ROOT_MNT" && sudo umount "$ROOT_MNT"
     if [[ -n "$LOOPDEV" ]]; then
@@ -39,6 +46,13 @@ sudo install -d "$ROOTFS/etc/systemd/network" "$ROOTFS/etc/systemd/system" \
 # is not running inside this build chroot. Use the runner's resolver for pacman.
 sudo rm -f "$ROOTFS/etc/resolv.conf"
 sudo cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+
+# Bind the runner's kernel interfaces into the chroot for pacman keyring and
+# package scriptlets. The runner is ARM64, so no emulation is needed.
+for name in dev proc sys run; do
+    sudo mount --rbind "/$name" "$ROOTFS/$name"
+    sudo mount --make-rslave "$ROOTFS/$name"
+done
 
 # Initialize/populate the Arch Linux ARM keyring before updating packages.
 sudo chroot "$ROOTFS" /bin/bash -euc '
@@ -109,6 +123,7 @@ sudo chroot "$ROOTFS" systemctl enable \
 
 # Ensure resolv.conf follows systemd-resolved on first boot.
 sudo ln -sfn /run/systemd/resolve/stub-resolv.conf "$ROOTFS/etc/resolv.conf"
+unmount_chroot
 
 # Create an 8 GiB SD-card image: FAT32 boot + ext4 root.
 echo "Creating $IMAGE_SIZE SD-card image..."
