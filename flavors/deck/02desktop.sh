@@ -14,6 +14,12 @@ pacman -S --noconfirm --needed \
     cachyos-handheld \
     cachyos-settings
 
+# CachyOS Handheld installs a pacman hook that aborts every PackageKit install.
+# This image uses PackageKit only with the bootc backend; bootc-discover.sh removes
+# the unsafe ALPM backend before the image is finished, so the Handheld block no
+# longer applies. Remove only that specific hook, leaving the other handheld hooks.
+rm -f /usr/share/libalpm/hooks/blocked-packages.hook
+
 # Steam Deck hardware: fan, speakers, power button, TDP and GPU controls, OLED correction
 pacman -S --noconfirm --needed \
     jupiter-fan-control \
