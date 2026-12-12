@@ -50,6 +50,7 @@ pacman -S --noconfirm \
     nvme-cli \
     exfatprogs \
     sshfs \
+    cifs-utils \
     efibootmgr \
     compsize \
     wl-clipboard \
