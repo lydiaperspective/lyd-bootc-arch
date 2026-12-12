@@ -21,6 +21,7 @@ Commands:
   firewall add <lan|tailscale|both> <port[/tcp|/udp]> <description> (no protocol = TCP + UDP)
   firewall remove <lan|tailscale> <port[/tcp|/udp]>
   firewall list
+  setup velora [--yes]                 Trust the Velora root certificate from mausoleum.lan
   install groups                       List available Flatpak groups and the apps in each group
   install group <name>                 Install the Flatpaks listed in a group
   drives add|list|edit|umount|rm       Manage data drives under /var/lydsrv/Mnt
@@ -207,6 +208,40 @@ firewalld_list() {
     done
 }
 
+velora_url=http://mausoleum.lan/root.crt
+
+# Download the Velora root CA and add it to the system trust store. The download is plain HTTP, so
+# the certificate's fingerprint is shown for confirmation first (skip with --yes).
+setup_velora() {
+    local assume_yes=${1:-} dir cert answer
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' RETURN
+    cert=$dir/velora-root.crt
+
+    echo "Downloading $velora_url ..."
+    curl -fsS --max-time 20 -o "$cert" "$velora_url" || {
+        echo "lyd: could not download $velora_url (are you on the home network?)" >&2
+        return 1
+    }
+    if ! openssl x509 -in "$cert" -noout 2>/dev/null; then
+        if openssl x509 -inform DER -in "$cert" -out "$cert.pem" 2>/dev/null; then
+            mv "$cert.pem" "$cert"
+        else
+            echo "lyd: the downloaded file is not a certificate" >&2
+            return 1
+        fi
+    fi
+
+    openssl x509 -in "$cert" -noout -subject -issuer -enddate -fingerprint -sha256
+    if [[ "$assume_yes" != --yes ]]; then
+        read -r -p "Trust this certificate for the whole system? [y/N] " answer || return 1
+        [[ "$answer" == [yY]* ]] || { echo "Cancelled."; return 1; }
+    fi
+
+    as_root trust anchor --store "$cert"
+    echo "Velora root certificate installed. Flatpak apps and browsers with their own certificate store (such as Firefox) must be set up separately."
+}
+
 list_flatpak_groups() {
     local file name app found=0 app_count
     shopt -s nullglob
@@ -313,6 +348,10 @@ case "${1:-}" in
                         exit 2
                         ;;
                 esac
+                ;;
+            velora)
+                [[ $# -eq 2 || ( $# -eq 3 && "$3" == --yes ) ]] || { usage >&2; exit 2; }
+                setup_velora "${3:-}"
                 ;;
             *)
                 usage >&2

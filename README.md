@@ -85,6 +85,10 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
   The `public` zone is reachable through the machine's normal network interfaces; `tailscale`
   applies only to the Tailscale interface. Changes are made permanent and Firewalld is reloaded.
   For example: `lyd setup firewalld port 8123/tcp add tailscale "Home Assistant"`.
+- `lyd setup velora [--yes]`: downloads the Velora root certificate from `http://mausoleum.lan/root.crt`
+  and adds it to the system trust store (`trust anchor --store`). It shows the certificate's
+  fingerprint and asks for confirmation first, because the download is plain HTTP; `--yes` skips
+  the question. Firefox and Flatpak apps keep their own certificate stores.
 - `lyd drives add`: interactively configure an existing formatted partition as a managed drive under `/var/lydsrv/Mnt/`. It never formats or erases a drive.
 - `lyd drives list|edit <name>|umount <name>|rm <name>`: inspect or manage configured drives. Removing a drive removes its mount configuration, not its data.
 - `lyd pods <Media|Pictures|Backups|Storage|Config|Fileshare> mv <absolute-path>`: move a standardized Podman data folder to an active managed drive. The old directory is retained as a backup.
