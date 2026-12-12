@@ -7,7 +7,12 @@ destination=/usr/share/lyd/flatpak-groups
 install -d "$destination"
 
 shopt -s nullglob
-for group in /ctx/flatpak_groups/*.txt; do
+groups=(/ctx/flatpak_groups/*.txt)
+(( ${#groups[@]} )) || {
+    echo "No Flatpak groups found in /ctx/flatpak_groups: is it copied in the Containerfile?" >&2
+    exit 1
+}
+for group in "${groups[@]}"; do
     name=${group##*/}
     name=${name%.txt}
     [[ "$name" =~ ^[a-zA-Z0-9_-]+$ ]] || {

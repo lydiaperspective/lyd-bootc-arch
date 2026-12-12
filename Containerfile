@@ -9,6 +9,7 @@ COPY apps /apps
 COPY finish /finish
 COPY system_files /system_files
 COPY patches /patches
+COPY flatpak_groups /flatpak_groups
 
 # bootc isn't in the Arch repos, so build it from upstream git (same as bootcrew).
 # Built without the selinux feature: Arch doesn't use SELinux and has no libselinux package.
