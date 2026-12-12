@@ -57,6 +57,8 @@ pacman -S --noconfirm --needed \
     tesseract-data-eng \
     xsettingsd \
     discover \
+    packagekit \
+    packagekit-qt6 \
     flatpak-kcm \
     tuned \
     tuned-ppd \
@@ -64,7 +66,9 @@ pacman -S --noconfirm --needed \
     bup \
     rsync \
     kup
-    
+
+# Configure Discover to show bootc image updates, never mutable Arch packages.
+bash /ctx/apps/bootc-discover.sh
 
 # Common packages
 pacman -S --noconfirm --needed \
