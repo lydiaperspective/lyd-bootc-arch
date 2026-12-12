@@ -68,9 +68,14 @@ install -Dm644 /usr/share/lyd/bootc-upgrade.desktop /usr/share/applications/lyd-
 # CachyOS defaults: fish as the shell for new users
 sed -i 's|^SHELL=.*|SHELL=/usr/bin/fish|' /etc/default/useradd
 
+# wireplumber-sysconf copies steamdeck-dsp's profile for this model (Jupiter or Galileo) to
+# /run/wireplumber on every boot, which /etc/wireplumber links to. The profile holds the audio
+# routing and the microphone filter, plus the speaker tuning (EQ and gain) on the OLED. SteamOS
+# enables it, but neither the package nor CachyOS's chwd does.
 systemctl enable \
     plasmalogin.service \
     bluetooth.service \
     jupiter-fan-control.service \
     steamos-manager.service \
-    power-profiles-daemon.service
+    power-profiles-daemon.service \
+    wireplumber-sysconf.service
