@@ -27,6 +27,7 @@ Commands:
   install groups                       List available Flatpak groups and the apps in each group
   install group <name>                 Install the Flatpaks listed in a group
   drives add|list|edit|umount|rm       Manage data drives under /var/lydsrv/Mnt
+  samba add|remove <shareName>|list    Manage network shares under ~/Samba
   pods <folder> mv <absolute-path>     Move a standardized Podman data folder
 USAGE
 }
@@ -375,6 +376,9 @@ install_flatpak_group() {
 case "${1:-}" in
     firewall|tailscale)
         exec /usr/bin/bash /usr/libexec/lyd/network-management "$@"
+        ;;
+    samba)
+        exec /usr/bin/bash /usr/libexec/lyd/samba-management "$@"
         ;;
     drives|pods)
         exec /usr/bin/bash /usr/libexec/lyd/storage-management "$@"
