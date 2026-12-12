@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+state_dir=/etc/lyd/samba
+state_file=$state_dir/shares.tsv
+fstab_file=/etc/fstab
+die() { printf 'lyd samba: %s\n' "$*" >&2; exit 1; }
+as_root() { if (( EUID == 0 )); then "$@"; else sudo "$@"; fi; }
+need_user() { (( EUID != 0 )) || die "Run as your regular user, not with sudo."; [[ -n "$\{USER:-}" && "$\{USER}" != root ]] || die "Could not determine the regular user."; getent passwd "$\{USER}" >/dev/null || die "User account not found."; }
+valid_name() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$ ]]; }
+read_state() { as_root cat "$state_file" 2>/dev/null || true; }
+unit_for() { systemd-escape --path --suffix="$2" "$1"; }
+samba_add() {
+  need_user
+  [[ -t 0 ]] || die "Guided setup needs an interactive terminal."
+  local home uid gid server share name smb_user password mountpoint credentials remote unit tmp answer
+  home=$(getent passwd "$USER" | cut -d: -f6)
+  [[ "$home" == /* && "$home" != *[[:space:]]* ]] || die "Home directory must be absolute and contain no spaces."
+  uid=$(id -u "$USER"); gid=$(id -g "$USER")
+  echo "Samba share setup — the share will be mounted under $home/Samba/"
+  read -r -p "Server hostname or IP address: " server
+  [[ "$server" =~ ^[A-Za-z0-9._:-]+$ && "$server" != -* ]] || die "Enter a hostname or IP address without spaces or slashes."
+  read -r -p "Share name on the server: " share
+  valid_name "$share" || die "Share names must use letters, numbers, dots, underscores or hyphens."
+  read -r -p "Local name for this share (folder name): " name
+  valid_name "$name" || die "Use 1-48 letters, numbers, dots, underscores or hyphens."
+  if read_state | awk -F '\t' -v n="$name" '$1==n {found=1} END {exit !found}'; then die "Share '$name' is already configured."; fi
+  read -r -p "SMB username: " smb_user
+  [[ -n "$smb_user" && "$smb_user" != *[$'\t\r\n']* ]] || die "Enter a valid SMB username."
+  read -r -s -p "SMB password (input hidden): " password; echo
+  [[ -n "$password" && "$password" != *[$'\r\n']* ]] || die "Password must not be empty or contain a newline."
+  mountpoint="$home/Samba/$name"; credentials="$state_dir/$name.credentials"; remote="//$server/$share"
+  unit=$(unit_for "$mountpoint" automount)
+  [[ ! -e "$mountpoint" && ! -L "$mountpoint" ]] || die "Mount folder already exists: $mountpoint"
+  if awk -v m="$mountpoint" '!/^[[:space:]]*#/ && $2==m {found=1} END {exit !found}' "$fstab_file"; then die "An /etc/fstab entry already uses $mountpoint."; fi
+  printf '\nShare: %s\nServer path: %s\nMount folder: %s\nSMB user: %s\n' "$name" "$remote" "$mountpoint" "$smb_user"
+  read -r -p "Save and enable automatic mounting when the folder is accessed? [y/N] " answer
+  [[ "$answer" =~ ^[Yy]$ ]] || { echo "Cancelled; no changes made."; return 0; }
+  as_root install -d -o root -g root -m 0700 "$state_dir"
+  as_root install -d -o "$uid" -g "$gid" -m 0755 "$home/Samba" "$mountpoint"
+  tmp=$(mktemp); printf 'username=%s\npassword=%s\n' "$smb_user" "$password" > "$tmp"; unset password
+  as_root install -o root -g root -m 0600 "$tmp" "$credentials"; rm -f "$tmp"
+  printf '%s %s cifs credentials=%s,uid=%s,gid=%s,iocharset=utf8,file_mode=0664,dir_mode=0775,vers=3.0,noserverino,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=600 0 0\n' "$remote" "$mountpoint" "$credentials" "$uid" "$gid" | as_root tee -a "$fstab_file" >/dev/null
+  tmp=$(mktemp); read_state > "$tmp"; printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$mountpoint" "$remote" "$smb_user" "$credentials" >> "$tmp"
+  as_root install -o root -g root -m 0600 "$tmp" "$state_file"; rm -f "$tmp"
+  as_root systemctl daemon-reload; as_root systemctl start "$unit"
+  echo "Added '$name'. It will mount when $mountpoint is accessed."
+}
+samba_list() {
+  need_user
+  local name mountpoint remote smb_user credentials status unit found=0
+  printf '%-18s %-30s %-28s %s\n' NAME "MOUNT FOLDER" "SERVER SHARE" STATUS
+  while IFS=$'\t' read -r name mountpoint remote smb_user credentials; do
+    [[ -n "$name" ]] || continue
+    found=1; unit=$(unit_for "$mountpoint" automount)
+    if findmnt -rn -M "$mountpoint" >/dev/null 2>&1; then status=mounted
+    elif as_root systemctl is-active --quiet "$unit"; then status="waiting (automount)"
+    else status=inactive; fi
+    printf '%-18s %-30s %-28s %s\n' "$name" "$mountpoint" "$remote" "$status"
+  done < <(read_state)
+  (( found )) || echo "No Samba shares configured."
+}
+samba_remove() {
+  need_user
+  [[ $# -eq 1 ]] || die "Usage: lyd samba remove <shareName>"
+  local name=$1 record mountpoint remote smb_user credentials mount_unit auto_unit tmp answer
+  valid_name "$name" || die "Invalid share name."
+  record=$(read_state | awk -F '\t' -v n="$name" '$1==n {print; exit}')
+  [[ -n "$record" ]] || die "No configured Samba share named '$name'."
+  IFS=$'\t' read -r name mountpoint remote smb_user credentials <<< "$record"
+  mount_unit=$(unit_for "$mountpoint" mount); auto_unit=$(unit_for "$mountpoint" automount)
+  echo "This removes the mount configuration and saved credentials for '$name'. Remote data is untouched."
+  read -r -p "Continue? [y/N] " answer
+  [[ "$answer" =~ ^[Yy]$ ]] || { echo "Cancelled."; return 0; }
+  as_root systemctl stop "$auto_unit" 2>/dev/null || true
+  as_root systemctl stop "$mount_unit" 2>/dev/null || true
+  if findmnt -rn -M "$mountpoint" >/dev/null 2>&1; then as_root umount -- "$mountpoint" || die "Could not unmount; close files using it and retry."; fi
+  tmp=$(mktemp); awk -v m="$mountpoint" '/^[[:space:]]*#/ || $2!=m {print}' "$fstab_file" > "$tmp"
+  as_root install -o root -g root -m 0644 "$tmp" "$fstab_file"; rm -f "$tmp"
+  tmp=$(mktemp); read_state | awk -F '\t' -v n="$name" '$1!=n' > "$tmp"
+  if [[ -s "$tmp" ]]; then as_root install -o root -g root -m 0600 "$tmp" "$state_file"; else as_root rm -f "$state_file"; fi
+  rm -f "$tmp"; as_root rm -f -- "$credentials"; as_root systemctl daemon-reload
+  rmdir -- "$mountpoint" 2>/dev/null || true
+  echo "Removed '$name'. Remote files were left untouched."
+}
+usage() {
+  cat <<'HELP'
+Usage:
+  lyd samba add                 Guided setup for an SMB share mounted on demand under ~/Samba/<shareName>.
+  lyd samba remove <shareName>  Remove its mount configuration and saved credentials (remote files remain).
+  lyd samba list                List configured shares and mount status.
+Credentials are stored in root-only files under /etc/lyd/samba, not in /etc/fstab.
+HELP
+}
+case "$\{1:-}" in
+  add) [[ $# -eq 1 ]] || { usage >&2; exit 2; }; samba_add ;;
+  remove) shift; samba_remove "$@" ;;
+  list) [[ $# -eq 1 ]] || { usage >&2; exit 2; }; samba_list ;;
+  help|-h|--help|"") usage ;;
+  *) usage >&2; exit 2 ;;
+esac
