@@ -27,6 +27,10 @@ pacman -S --noconfirm \
 # Add Discover's bootc image-update backend.
 bash /ctx/apps/bootc-discover.sh
 
+# Install the Lyd bootc updater and its application-menu shortcut.
+install -Dm755 /usr/share/lyd/bootc-upgrade /usr/libexec/lyd-bootc-upgrade
+install -Dm644 /usr/share/lyd/bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
+
 # Fail the build if Arch changes the Bigscreen session entry or package contents.
 test -f /usr/share/wayland-sessions/plasma-bigscreen-wayland.desktop
 test -x /usr/bin/plasma-keyboard
