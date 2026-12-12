@@ -46,6 +46,7 @@ pacman -S --noconfirm \
     ethtool \
     smartmontools \
     usbutils \
+    usb_modeswitch \
     nvme-cli \
     exfatprogs \
     sshfs \
