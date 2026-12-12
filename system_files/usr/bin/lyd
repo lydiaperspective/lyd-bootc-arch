@@ -4,6 +4,7 @@ set -euo pipefail
 
 groups_dir=/usr/share/lyd/flatpak-groups
 firewalld_state=/var/lib/lyd/firewalld-ports.tsv
+dns_conf=/etc/NetworkManager/conf.d/90-lyd-dns.conf
 
 usage() {
     cat <<'USAGE'
@@ -11,6 +12,7 @@ Usage: lyd <command>
 
 Commands:
   setup server                         Keep your containers and services running after you log out
+  setup dns                            Set the system's two DNS servers (prompts for them)
   setup tailscale ssh                  Enable Tailscale SSH (join your tailnet first)
   setup firewalld list                 List allowed ports and their descriptions (server flavor)
   setup firewalld port <port[/tcp|udp]> <add|remove> <public|tailscale> <service name>
@@ -45,6 +47,61 @@ setup_server() {
     fi
     sudo loginctl enable-linger "$user"
     echo "Lingering is on for $user."
+}
+
+valid_ipv4() {
+    local ip=$1 octet
+    local -a octets
+    [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+    IFS=. read -ra octets <<< "$ip"
+    for octet in "${octets[@]}"; do
+        (( 10#$octet <= 255 )) || return 1
+    done
+}
+
+# Ask for one DNS server; Enter keeps the current one, if there is one.
+prompt_dns() {
+    local label=$1 current=${2:-} answer
+    while true; do
+        if [[ -n "$current" ]]; then
+            read -r -p "$label DNS server [$current]: " answer || exit 1
+            answer=${answer:-$current}
+        else
+            read -r -p "$label DNS server (IPv4, e.g. 10.0.0.2): " answer || exit 1
+        fi
+        if valid_ipv4 "$answer"; then
+            printf '%s\n' "$answer"
+            return
+        fi
+        echo "Not a valid IPv4 address: $answer" >&2
+    done
+}
+
+# Set the DNS servers for every connection through NetworkManager's global DNS, so Wi-Fi networks
+# added later use them too and the DHCP-provided servers are ignored.
+setup_dns() {
+    local first second
+    local -a servers=()
+    if [[ ! -t 0 ]]; then
+        echo "lyd: setup dns asks for the addresses, so run it in a terminal" >&2
+        exit 1
+    fi
+    if [[ -r "$dns_conf" ]]; then
+        IFS=, read -ra servers < <(sed -n 's/^servers=//p' "$dns_conf")
+    fi
+    first=$(prompt_dns "Primary" "${servers[0]:-}")
+    second=$(prompt_dns "Secondary" "${servers[1]:-}")
+
+    as_root install -d -m 0755 "$(dirname "$dns_conf")"
+    as_root tee "$dns_conf" > /dev/null <<CONF
+# Written by lyd setup dns. Run it again to change the servers.
+[global-dns]
+
+[global-dns-domain-*]
+servers=$first,$second
+CONF
+    as_root nmcli general reload
+    echo "DNS servers set to $first and $second."
 }
 
 update_firewalld_record() {
@@ -327,6 +384,10 @@ case "${1:-}" in
             server)
                 [[ $# -eq 2 ]] || { usage >&2; exit 2; }
                 setup_server
+                ;;
+            dns)
+                [[ $# -eq 2 ]] || { usage >&2; exit 2; }
+                setup_dns
                 ;;
             tailscale)
                 [[ $# -eq 3 && "$3" == ssh ]] || { usage >&2; exit 2; }
