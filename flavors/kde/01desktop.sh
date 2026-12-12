@@ -19,8 +19,6 @@ pacman -S --noconfirm \
     polkit-kde-agent \
     plasma-browser-integration \
     discover \
-    packagekit \
-    packagekit-qt6 \
     tuned \
     tuned-ppd \
     partitionmanager \
@@ -29,9 +27,6 @@ pacman -S --noconfirm \
     rsync \
     kup \
     flatpak-kcm
-
-# Add Discover's bootc image-update backend.
-bash /ctx/apps/bootc-discover.sh
 
 # Bluetooth, with its System Settings page and tray applet
 pacman -S --noconfirm \
