@@ -49,15 +49,20 @@ cmake --build "$discover_src/build" --parallel "$(nproc)"
 cmake --install "$discover_src/build"
 
 # Use the bootc backend exclusively. Discover's Flatpak backend remains available
-# for apps; PackageKit will represent the OS image, not mutable Arch packages.
+# for apps; PackageKit represents the OS image, not mutable Arch packages.
 install -d -m755 /etc/PackageKit
 cat > /etc/PackageKit/PackageKit.conf <<'EOF'
 [Daemon]
 DefaultBackend=bootc
 EOF
 
-# Fail the image build if either half of the integration is missing.
+# Arch's packagekit package also ships the ALPM backend. Remove it so a missing
+# or misconfigured bootc backend can never silently expose mutable Arch packages.
+rm -f /usr/lib/packagekit-backend/libpk_backend_alpm.so
+
+# Fail the image build if the bootc integration is incomplete or ALPM is still enabled.
 test -s /usr/lib/packagekit-backend/libpk_backend_bootc.so
 test -x /usr/share/PackageKit/helpers/bootc/bootcBackend.py
 find /usr/lib -type f -name packagekit-backend.so -print -quit | grep -q .
-
+grep -Eq '^[[:space:]]*DefaultBackend=bootc[[:space:]]*$' /etc/PackageKit/PackageKit.conf
+test ! -e /usr/lib/packagekit-backend/libpk_backend_alpm.so

@@ -48,11 +48,21 @@ pacman -S --noconfirm --needed \
     noto-fonts-cjk \
     ttf-liberation \
     discover \
+    packagekit \
+    packagekit-qt6 \
     flatpak-kcm \
     xorg-xdpyinfo
 
+# Configure Discover to show bootc image updates, never mutable Arch packages.
+bash /ctx/apps/bootc-discover.sh
+
 # Install the SteamOS-style Nested Desktop launcher and its resolution-detection dependency.
 install -Dm755 /ctx/apps/steamos-nested-desktop.sh /usr/bin/steamos-nested-desktop
+
+# The normal desktop entry is available in Desktop Mode; the Steam-specific entry is
+# kept in Steam's application directory for Game Mode. These shortcuts are Deck-only.
+install -Dm644 /ctx/apps/steamos-nested-desktop.desktop /usr/share/applications/steamos-nested-desktop.desktop
+install -Dm644 /ctx/apps/steamos-nested-desktop-steam.desktop /usr/share/applications/steam/steamos-nested-desktop/steamos-nested-desktop.desktop
 
 # Keep CachyOS's KWin defaults while enabling the Deck's virtual keyboard.
 kwriteconfig6 --file /etc/xdg/kwinrc --group Wayland --key InputMethod /usr/share/applications/org.kde.plasma.keyboard.desktop
