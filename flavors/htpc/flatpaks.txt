@@ -3,3 +3,6 @@ tv.kodi.Kodi
 org.jellyfin.JellyfinDesktop
 org.videolan.VLC
 org.fcast.Receiver
+com.stremio.Stremio
+ca.littlesvr.asunder
+com.spotify.Client
