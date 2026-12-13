@@ -16,6 +16,7 @@ pacman -S --noconfirm \
     nvidia-580xx-utils \
     lib32-nvidia-580xx-utils \
     nvidia-580xx-settings \
+    nvidia-container-toolkit \
     opencl-nvidia-580xx \
     libva-nvidia-driver \
     egl-wayland
