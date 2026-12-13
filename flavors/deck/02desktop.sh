@@ -14,12 +14,6 @@ pacman -S --noconfirm --needed \
     cachyos-handheld \
     cachyos-settings
 
-# CachyOS Handheld installs a pacman hook that aborts every PackageKit install.
-# This image uses PackageKit only with the bootc backend; bootc-discover.sh removes
-# the unsafe ALPM backend before the image is finished, so the Handheld block no
-# longer applies. Remove only that specific hook, leaving the other handheld hooks.
-rm -f /usr/share/libalpm/hooks/blocked-packages.hook
-
 # Steam Deck hardware: fan, speakers, power button, TDP and GPU controls, OLED correction
 pacman -S --noconfirm --needed \
     jupiter-fan-control \
@@ -54,13 +48,8 @@ pacman -S --noconfirm --needed \
     noto-fonts-cjk \
     ttf-liberation \
     discover \
-    packagekit \
-    packagekit-qt6 \
     flatpak-kcm \
     xorg-xdpyinfo
-
-# Configure Discover to show bootc image updates, never mutable Arch packages.
-bash /ctx/apps/bootc-discover.sh
 
 # Install the SteamOS-style Nested Desktop launcher and its resolution-detection dependency.
 install -Dm755 /ctx/apps/steamos-nested-desktop.sh /usr/bin/steamos-nested-desktop

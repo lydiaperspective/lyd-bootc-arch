@@ -15,17 +15,12 @@ pacman -S --noconfirm \
     xdg-desktop-portal-kde \
     qt6-wayland \
     discover \
-    packagekit \
-    packagekit-qt6 \
     flatpak-kcm \
     dolphin \
     konsole \
     ark \
     noto-fonts-cjk \
     ttf-liberation
-
-# Add Discover's bootc image-update backend.
-bash /ctx/apps/bootc-discover.sh
 
 # Install the Lyd bootc updater and its application-menu shortcut.
 install -Dm755 /usr/share/lyd/bootc-upgrade /usr/libexec/lyd-bootc-upgrade
