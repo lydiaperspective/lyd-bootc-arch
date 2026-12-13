@@ -63,7 +63,8 @@ pacman -S --noconfirm --needed \
     solaar \
     bup \
     rsync \
-    kup
+    kup \
+    rclone
 
 # Common packages
 pacman -S --noconfirm --needed \
