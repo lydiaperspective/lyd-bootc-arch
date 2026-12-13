@@ -26,7 +26,13 @@ EOF
 # Open to the network: SSH (already in the default zone), Cockpit, and mDNS for <name>.local
 firewall-offline-cmd --zone=public --add-service=cockpit --add-service=mdns
 
-# podman-restart starts containers with a "always" restart policy again after a reboot
+# Enable Podman's rootless restart service for every user. Combined with
+# loginctl enable-linger (lyd setup server), this restores rootless containers
+# with a restart policy after reboot, even when the user is not logged in.
+test -f /usr/lib/systemd/user/podman-restart.service
+systemctl --global enable podman-restart.service
+
+# podman-restart starts rootful containers with an "always" restart policy again after a reboot.
 systemctl enable \
     sshd.service \
     cockpit.socket \
