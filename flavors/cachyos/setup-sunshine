@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+
+as_root() {
+    if (( EUID == 0 )); then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+if (( EUID == 0 )); then
+    echo "lyd: run this as your desktop user, not root" >&2
+    exit 1
+fi
+
+if ! command -v sunshine >/dev/null 2>&1; then
+    echo "lyd: Sunshine is not installed in this image" >&2
+    exit 1
+fi
+
+if ! as_root systemctl is-active --quiet ufw.service; then
+    echo "lyd: UFW is not running; start it with: sudo systemctl enable --now ufw.service" >&2
+    exit 1
+fi
+
+for port in 47984 47989 47990 48010; do
+    as_root ufw allow "$port/tcp" comment "Sunshine game streaming"
+done
+as_root ufw allow 47998:48000/udp comment "Sunshine game streaming"
+as_root ufw allow 48002/udp comment "Sunshine game streaming"
+as_root ufw allow 48010/udp comment "Sunshine game streaming"
+
+systemctl --user enable --now sunshine.service
+
+echo "Sunshine is enabled for your user."
+echo "Open https://localhost:47990 to complete Sunshine's first-time setup."

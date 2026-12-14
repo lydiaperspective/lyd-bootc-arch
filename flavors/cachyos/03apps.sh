@@ -8,8 +8,12 @@ pacman -S --noconfirm --needed \
     gamemode \
     lib32-gamemode \
     gamescope \
-    pyside6
-    
+    pyside6 \
+    sunshine
+
+# Sunshine is installed in the image; `lyd setup sunshine` enables its user service and firewall.
+install -Dm755 /ctx/flavor/setup-sunshine /usr/libexec/lyd/setup-sunshine
+
 # Install this flavor's Flatpak manifest; the first-boot service installs it.
 install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks
 

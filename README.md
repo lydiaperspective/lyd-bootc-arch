@@ -78,6 +78,9 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
   (`loginctl enable-linger`)
 - `lyd setup dns`: asks for a primary and a secondary DNS server (IPv4) and sets them for the whole
   system through NetworkManager, replacing the DNS servers from DHCP. Run it again to change them.
+- `lyd setup sunshine` (CachyOS flavor): enables Sunshine's user service and opens its required
+  TCP/UDP ports in UFW. Sunshine is installed in the image; open `https://localhost:47990` to
+  complete its first-time setup.
 - `lyd setup tailscale ssh`: enables Tailscale SSH after the machine has joined your tailnet. On
   the server flavor, it also assigns `tailscale0` to a dedicated Firewalld zone, allows SSH there,
   and removes SSH from the public zone. Your tailnet policy must permit SSH access.

@@ -13,6 +13,7 @@ Usage: lyd <command>
 Commands:
   setup server                         Keep your containers and services running after you log out
   setup dns                            Set the system's two DNS servers (prompts for them)
+  setup sunshine                       Set up Sunshine game streaming (CachyOS flavor)
   setup tailscale ssh                  Enable Tailscale SSH (join your tailnet first)
   setup firewalld list                 List allowed ports and their descriptions (server flavor)
   setup firewalld port <port[/tcp|udp]> <add|remove> <public|tailscale> <service name>
@@ -392,6 +393,14 @@ case "${1:-}" in
             dns)
                 [[ $# -eq 2 ]] || { usage >&2; exit 2; }
                 setup_dns
+                ;;
+            sunshine)
+                [[ $# -eq 2 ]] || { usage >&2; exit 2; }
+                if [[ ! -x /usr/libexec/lyd/setup-sunshine ]]; then
+                    echo "lyd: setup sunshine is only available on the CachyOS flavor" >&2
+                    exit 1
+                fi
+                exec /usr/libexec/lyd/setup-sunshine
                 ;;
             tailscale)
                 [[ $# -eq 3 && "$3" == ssh ]] || { usage >&2; exit 2; }
