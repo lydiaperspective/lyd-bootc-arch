@@ -20,7 +20,9 @@ pacman -S --noconfirm \
     konsole \
     ark \
     noto-fonts-cjk \
-    ttf-liberation
+    ttf-liberation \
+    libva-intel-driver \
+    libva-utils
 
 # Install the Lyd bootc updater and its application-menu shortcut.
 install -Dm755 /usr/share/lyd/bootc-upgrade /usr/libexec/lyd-bootc-upgrade
