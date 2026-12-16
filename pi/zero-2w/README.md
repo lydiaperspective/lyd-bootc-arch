@@ -44,10 +44,26 @@ Before powering on the Pi:
 2. Open the FAT32 CIDATA partition on your computer.
 3. Edit user-data and replace REPLACE_WITH_YOUR_PUBLIC_KEY with your own SSH public key.
    The initial alarm account is created locked; password SSH and root login are disabled.
-4. If using Wi-Fi, copy wpa_supplicant.conf.example to wpa_supplicant.conf, then edit
-   the country, SSID, and password. The system applies it on first boot. If Wi-Fi is not
-   configured, use a supported USB Ethernet adapter or serial console.
+4. If using Wi-Fi, copy wpa_supplicant.conf.example to wpa_supplicant.conf on the
+   CIDATA partition, then edit the country, SSID, and password.
 5. Safely eject the card, insert it into the Pi Zero 2 W, and power it on.
+
+### Changing Wi-Fi later
+
+You can change the saved Wi-Fi network without reflashing the card or logging into the Pi:
+
+1. Shut the Pi down cleanly and remove power.
+2. Remove the microSD card and open its FAT32 partition labelled `CIDATA` on your computer.
+3. Edit `wpa_supplicant.conf` in the root of that partition. Change the `ssid`, `psk`,
+   and, if needed, `country`. You can add multiple `network={...}` blocks if the Pi should
+   be able to join more than one known network.
+4. Save the file, safely eject the card, put it back in the Pi, and power it on.
+
+The startup service copies the file into the system and restarts `wpa_supplicant@wlan0`
+on every boot, so edits to the CIDATA file are applied on the next boot. The Pi must be
+powered off while you edit the card; changes are not hot-reloaded while it is running.
+Keep the file's permissions private on computers that support FAT permissions: it contains
+the Wi-Fi password in readable form.
 
 Find the DHCP address in your router and connect with ssh alarm@<address>. Tailscale is
 enabled; join it with sudo tailscale up. Avahi provides mDNS discovery.
