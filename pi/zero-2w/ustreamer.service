@@ -5,8 +5,8 @@ Wants=systemd-udev-settle.service
 
 [Service]
 Type=simple
-User=octoprint
-Group=octoprint
+User=webcam
+Group=webcam
 SupplementaryGroups=video
 ExecStart=/usr/bin/ustreamer --device=/dev/video0 --host=127.0.0.1 --port=8080 --resolution=640x480 --desired-fps=5 --workers=1 --persistent
 Restart=always
