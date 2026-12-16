@@ -36,7 +36,8 @@ RUN set -eux; \
       v4l-utils \
       libevent \
       libjpeg-turbo \
-      libbsd
+      libbsd \
+      libutil-linux
 
 FROM system AS octoprint-builder
 RUN pacman -S --noconfirm --needed python-pip base-devel
@@ -44,7 +45,7 @@ RUN python -m venv /usr/lib/octoprint/venv && \
     /usr/lib/octoprint/venv/bin/pip install --no-cache-dir --disable-pip-version-check "OctoPrint==2.0.3"
 
 FROM system AS ustreamer-builder
-RUN pacman -S --noconfirm --needed make gcc pkgconf git libevent libjpeg-turbo libbsd
+RUN pacman -S --noconfirm --needed make gcc pkgconf git libevent libjpeg-turbo libbsd libutil-linux
 RUN git clone https://github.com/pikvm/ustreamer.git /build/ustreamer && \
     git -C /build/ustreamer checkout 864aac077eb8c73f3b7e19e39648a56c910d46d3 && \
     make -C /build/ustreamer
