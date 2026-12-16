@@ -109,7 +109,11 @@ RUN set -eux; \
       'd /var/lib/octoprint/.octoprint 0750 octoprint octoprint -' \
       'd /var/lib/octoprint/uploads 0750 octoprint octoprint -' \
       'd /var/lib/octoprint/timelapse 0750 octoprint octoprint -' \
-      'd /var/lib/octoprint/logs 0750 octoprint octoprint -' \
+      'd /var/lib/octoprint/logs 0750 octoprint octoprint -' \\
+      'd /var/cache/nginx 0750 http http -' \\
+      'd /var/cache/nginx/client_body 0750 http http -' \\
+      'd /var/cache/nginx/proxy 0750 http http -' \\
+      'd /var/log/nginx 0755 http http -' \
       'd /var/log/journal 0755 root root -' \
       'd /var/cache/pacman/pkg 0755 root root -' \
       'd /run/media 0755 root root -' \
