@@ -1,6 +1,7 @@
 plugins:
   classicwebcam:
     stream: /webcam/stream
+    streamRatio: "4:3"
     snapshot: http://127.0.0.1/webcam/snapshot
 
 webcam:
