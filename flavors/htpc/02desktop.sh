@@ -8,6 +8,7 @@ pacman -S --noconfirm \
     plasma-keyboard \
     plasma-nm \
     plasma-pa \
+    systemsettings \
     bluedevil \
     bluez \
     bluez-utils \
@@ -27,6 +28,11 @@ pacman -S --noconfirm \
 # Install the Lyd bootc updater and its application-menu shortcut.
 install -Dm755 /usr/share/lyd/bootc-upgrade /usr/libexec/lyd-bootc-upgrade
 install -Dm644 /usr/share/lyd/bootc-upgrade.desktop /usr/share/applications/lyd-bootc-upgrade.desktop
+
+# Bigscreen's own audio UI only lists active sinks, so ship a launcher for the full KDE audio
+# settings (card profiles, e.g. HDMI/DisplayPort output) that shows up in the Bigscreen app list.
+install -Dm644 /ctx/flavor/lyd-audio-settings.desktop /usr/share/applications/lyd-audio-settings.desktop
+test -x /usr/bin/systemsettings
 
 # Fail the build if Arch changes the Bigscreen session entry or package contents.
 test -f /usr/share/wayland-sessions/plasma-bigscreen-wayland.desktop
