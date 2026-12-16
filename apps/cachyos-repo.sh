@@ -17,11 +17,11 @@ grep -q '^DisableSandboxNetwork' /etc/pacman.conf
 # directly: it brings the mirrorlist that the permanent entry includes
 add_repo() { sed -i "s|^\[core\]|[cachyos]\n$1\n\n[core]|" "$2"; }
 cp /etc/pacman.conf /tmp/pacman.conf
-add_repo 'Server = https://cdn77.cachyos.org/repo/$arch/$repo' /tmp/pacman.conf
+add_repo 'Server = https://mirror.zyner.org/cachyos/repo/$arch/$repo' /tmp/pacman.conf
 pacman --config /tmp/pacman.conf -Sy --noconfirm cachyos-keyring cachyos-mirrorlist cachyos-hooks
 # Use the same CDN endpoint for metadata and packages. CachyOS mirrorlists can briefly
 # mix repository snapshots, leaving kernel modules and their exact-version driver packages
 # out of sync during an image build.
-add_repo 'Server = https://cdn77.cachyos.org/repo/$arch/$repo' /etc/pacman.conf
+add_repo 'Server = https://mirror.zyner.org/cachyos/repo/$arch/$repo' /etc/pacman.conf
 grep -q '^\[cachyos\]' /etc/pacman.conf
 pacman -Syyu --noconfirm
