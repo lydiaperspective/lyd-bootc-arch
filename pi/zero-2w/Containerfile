@@ -88,6 +88,7 @@ RUN set -eux; \
     test -s /usr/lib/ostree-boot/start.elf; \
     rm -rf /boot/* /var/log /home /root /usr/local /srv /opt /mnt /var; \
     install -d /sysroot /var /run /usr/lib/systemd/system/ostree-finalize-staged.service.d; \
+    install -d -m 1777 /var/tmp; \
     ln -sT sysroot/ostree /ostree; \
     ln -sT var/home /home; \
     ln -sT var/roothome /root; \
@@ -106,6 +107,7 @@ RUN set -eux; \
       'd /var/srv 0755 root root -' \
       'd /var/opt 0755 root root -' \
       'd /var/mnt 0755 root root -' \
+      'd /var/tmp 1777 root root -' \
       'd /var/lib/octoprint 0750 octoprint octoprint -' \
       'd /var/lib/octoprint/.octoprint 0750 octoprint octoprint -' \
       'd /var/lib/octoprint/uploads 0750 octoprint octoprint -' \
