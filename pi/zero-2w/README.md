@@ -17,7 +17,7 @@ The **Build Pi Zero 2 W** workflow runs on a native ARM64 GitHub runner. It:
 
 The image installs OctoPrint 2.0.3 in a dedicated Python virtual environment, µStreamer for
 USB UVC webcams, and Nginx as a same-origin reverse proxy. µStreamer is built from a pinned
-upstream commit. OctoPrint and µStreamer run as an unprivileged octoprint user.
+upstream commit. OctoPrint runs as an unprivileged octoprint user; µStreamer runs as a separate webcam user.
 
 The workflow has a workflow_dispatch trigger for manual builds. A successful main-branch
 run also publishes ghcr.io/lydiaperspective/lyd-pi-zero-2w:latest. Pull-request builds do
@@ -63,8 +63,8 @@ OctoPrint is not exposed directly on port 5000.
 - Printer USB serial access is provided through the Arch uucp group. The service receives
   that supplementary group, so /dev/ttyUSB* and /dev/ttyACM* devices can be used without
   running OctoPrint as root.
-- The USB webcam is expected to appear as /dev/video0. The streamer runs as octoprint
-  with the video supplementary group.
+- The USB webcam is expected to appear as /dev/video0. The streamer runs as a separate
+  webcam service user with the video supplementary group.
 - µStreamer starts automatically at 640x480 and 5 FPS, using one encoder worker to reduce
   load on the Zero 2 W. It listens only on localhost port 8080; Nginx exposes the stream as
   /webcam/stream and snapshots as /webcam/snapshot.
