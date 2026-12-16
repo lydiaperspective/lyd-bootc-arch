@@ -29,7 +29,25 @@ RUN set -eux; \
       htop \
       tmux \
       rsync \
-      curl
+      curl \
+      python \
+      nginx \
+      ffmpeg \
+      v4l-utils \
+      libevent \
+      libjpeg-turbo \
+      libbsd
+
+FROM system AS octoprint-builder
+RUN pacman -S --noconfirm --needed python-pip base-devel
+RUN python -m venv /usr/lib/octoprint/venv && \
+    /usr/lib/octoprint/venv/bin/pip install --no-cache-dir --disable-pip-version-check "OctoPrint==2.0.3"
+
+FROM system AS ustreamer-builder
+RUN pacman -S --noconfirm --needed make gcc pkgconf git libevent libjpeg-turbo libbsd
+RUN git clone https://github.com/pikvm/ustreamer.git /build/ustreamer && \
+    git -C /build/ustreamer checkout 864aac077eb8c73f3b7e19e39648a56c910d46d3 && \
+    make -C /build/ustreamer
 
 FROM system AS bootc-builder
 RUN pacman -S --noconfirm --needed make git rust go-md2man pkgconf
@@ -39,6 +57,12 @@ RUN git clone --depth 1 https://github.com/bootc-dev/bootc.git /build/bootc && \
 
 FROM system AS final
 COPY --from=bootc-builder /output/ /
+COPY --from=octoprint-builder /usr/lib/octoprint/venv /usr/lib/octoprint/venv
+COPY --from=ustreamer-builder /build/ustreamer/ustreamer /usr/bin/ustreamer
+COPY octoprint.service /usr/lib/systemd/system/octoprint.service
+COPY ustreamer.service /usr/lib/systemd/system/ustreamer.service
+COPY nginx.conf /etc/nginx/nginx.conf
+COPY octoprint-config.yaml /usr/share/lyd/octoprint-config.yaml
 LABEL containers.bootc="1"
 LABEL ostree.bootable="1"
 
@@ -70,6 +94,9 @@ RUN set -eux; \
     ln -sT var/srv /srv; \
     ln -sT var/opt /opt; \
     ln -sT var/mnt /mnt; \
+    useradd --system --user-group --home-dir /var/lib/octoprint --no-create-home --shell /usr/bin/nologin --groups uucp,video octoprint; \
+    install -d -o octoprint -g octoprint -m 0750 /var/lib/octoprint/.octoprint /var/lib/octoprint/uploads /var/lib/octoprint/timelapse /var/lib/octoprint/logs; \
+    install -D -o octoprint -g octoprint -m 0640 /usr/share/lyd/octoprint-config.yaml /var/lib/octoprint/.octoprint/config.yaml; \
     printf '%s\n' \
       'd /var/home 0755 root root -' \
       'd /var/roothome 0700 root root -' \
@@ -77,6 +104,11 @@ RUN set -eux; \
       'd /var/srv 0755 root root -' \
       'd /var/opt 0755 root root -' \
       'd /var/mnt 0755 root root -' \
+      'd /var/lib/octoprint 0750 octoprint octoprint -' \
+      'd /var/lib/octoprint/.octoprint 0750 octoprint octoprint -' \
+      'd /var/lib/octoprint/uploads 0750 octoprint octoprint -' \
+      'd /var/lib/octoprint/timelapse 0750 octoprint octoprint -' \
+      'd /var/lib/octoprint/logs 0750 octoprint octoprint -' \
       'd /var/log/journal 0755 root root -' \
       'd /var/cache/pacman/pkg 0755 root root -' \
       'd /run/media 0755 root root -' \
@@ -94,7 +126,7 @@ RUN set -eux; \
     mkdir -p /etc/dracut.conf.d; \
     printf 'add_dracutmodules+=" ostree systemd "\n' > /etc/dracut.conf.d/ostree.conf; \
     dracut --force --no-hostonly "/usr/lib/modules/$KVER/initramfs.img" "$KVER"; \
-    systemctl --root=/ enable sshd.service systemd-networkd.service systemd-resolved.service systemd-timesyncd.service avahi-daemon.service tailscaled.service lyd-pi-wifi-setup.service cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service; \
+    systemctl --root=/ enable sshd.service nginx.service octoprint.service ustreamer.service systemd-networkd.service systemd-resolved.service systemd-timesyncd.service avahi-daemon.service tailscaled.service lyd-pi-wifi-setup.service cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service; \
     systemctl --root=/ mask systemd-firstboot.service; \
     rm -f /etc/ssh/ssh_host_*; \
     install -d /etc/cloud/cloud.cfg.d; \
