@@ -19,6 +19,9 @@ add_repo() { sed -i "s|^\[core\]|[cachyos]\n$1\n\n[core]|" "$2"; }
 cp /etc/pacman.conf /tmp/pacman.conf
 add_repo 'Server = https://cdn77.cachyos.org/repo/$arch/$repo' /tmp/pacman.conf
 pacman --config /tmp/pacman.conf -Sy --noconfirm cachyos-keyring cachyos-mirrorlist cachyos-hooks
-add_repo 'Include = /etc/pacman.d/cachyos-mirrorlist' /etc/pacman.conf
+# Use the same CDN endpoint for metadata and packages. CachyOS mirrorlists can briefly
+# mix repository snapshots, leaving kernel modules and their exact-version driver packages
+# out of sync during an image build.
+add_repo 'Server = https://cdn77.cachyos.org/repo/$arch/$repo' /etc/pacman.conf
 grep -q '^\[cachyos\]' /etc/pacman.conf
-pacman -Syu --noconfirm
+pacman -Syyu --noconfirm
