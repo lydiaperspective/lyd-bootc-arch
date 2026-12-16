@@ -95,7 +95,8 @@ RUN set -eux; \
     ln -sT var/srv /srv; \
     ln -sT var/opt /opt; \
     ln -sT var/mnt /mnt; \
-    useradd --system --user-group --home-dir /var/lib/octoprint --no-create-home --shell /usr/bin/nologin --groups uucp,video octoprint; \
+    useradd --system --user-group --home-dir /var/lib/octoprint --no-create-home --shell /usr/bin/nologin --groups uucp octoprint; \
+    useradd --system --user-group --home-dir /var/lib/webcam --no-create-home --shell /usr/bin/nologin --groups video webcam; \
     install -d -o octoprint -g octoprint -m 0750 /var/lib/octoprint/.octoprint /var/lib/octoprint/uploads /var/lib/octoprint/timelapse /var/lib/octoprint/logs; \
     install -D -o octoprint -g octoprint -m 0640 /usr/share/lyd/octoprint-config.yaml /var/lib/octoprint/.octoprint/config.yaml; \
     printf '%s\n' \
