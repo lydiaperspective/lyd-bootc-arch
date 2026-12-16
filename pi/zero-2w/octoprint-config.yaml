@@ -1,0 +1,12 @@
+plugins:
+  classicwebcam:
+    stream: /webcam/stream
+    snapshot: http://127.0.0.1/webcam/snapshot
+
+webcam:
+  webcamEnabled: true
+  timelapseEnabled: true
+  ffmpeg: /usr/bin/ffmpeg
+  ffmpegThreads: 1
+  timelapse:
+    type: off
