@@ -1,0 +1,20 @@
+[Unit]
+Description=USB webcam MJPEG streamer
+After=systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=octoprint
+Group=octoprint
+SupplementaryGroups=video
+ExecStart=/usr/bin/ustreamer --device=/dev/video0 --host=127.0.0.1 --port=8080 --resolution=640x480 --desired-fps=5
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
