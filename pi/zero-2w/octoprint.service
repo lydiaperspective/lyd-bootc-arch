@@ -1,0 +1,24 @@
+[Unit]
+Description=OctoPrint 3D printer web interface
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=octoprint
+Group=octoprint
+SupplementaryGroups=uucp
+Environment=HOME=/var/lib/octoprint
+WorkingDirectory=/var/lib/octoprint
+ExecStart=/usr/lib/octoprint/venv/bin/octoprint serve --host=127.0.0.1 --port=5000 --basedir=/var/lib/octoprint
+Restart=on-failure
+RestartSec=10
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/octoprint
+
+[Install]
+WantedBy=multi-user.target
