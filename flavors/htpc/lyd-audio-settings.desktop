@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Audio Settings
+GenericName=Sound Output and Devices
+Comment=Open the full KDE audio settings (devices, profiles, HDMI output)
+Exec=systemsettings kcm_pulseaudio
+Icon=audio-card
+Terminal=false
+Categories=Qt;KDE;AudioVideo;Settings;
+Keywords=audio;sound;hdmi;displayport;output;speaker;profile;
+StartupNotify=true
