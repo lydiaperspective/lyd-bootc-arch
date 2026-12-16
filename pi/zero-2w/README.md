@@ -62,8 +62,8 @@ You can change the saved Wi-Fi network without reflashing the card or logging in
 The startup service copies the file into the system and restarts `wpa_supplicant@wlan0`
 on every boot, so edits to the CIDATA file are applied on the next boot. The Pi must be
 powered off while you edit the card; changes are not hot-reloaded while it is running.
-Keep the file's permissions private on computers that support FAT permissions: it contains
-the Wi-Fi password in readable form.
+The FAT32 partition does not provide Unix file permissions. Treat the SD card and this
+file as sensitive because the Wi-Fi password is stored in readable form.
 
 Find the DHCP address in your router and connect with ssh alarm@<address>. Tailscale is
 enabled; join it with sudo tailscale up. Avahi provides mDNS discovery.
