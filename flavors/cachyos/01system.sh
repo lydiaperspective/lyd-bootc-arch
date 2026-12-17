@@ -10,10 +10,20 @@ set -ouex pipefail
 bash /ctx/apps/cachyos-repo.sh
 
 # LTS kernel with its prebuilt NVIDIA 580 module, in place of Arch's kernel
+# The CachyOS package index can temporarily publish the kernel module before its
+# exact-version driver utility package. Install the signed utility package directly from
+# its published mirror URL and verify its published SHA-256 before resolving the module.
+NVIDIA_UTILS=/tmp/nvidia-580xx-utils-580.196.07-2-x86_64.pkg.tar.zst
+curl --fail --location --retry 3 \
+    https://mirror.zyner.org/cachyos/repo/x86_64/cachyos/nvidia-580xx-utils-580.196.07-2-x86_64.pkg.tar.zst \
+    -o "$NVIDIA_UTILS"
+echo "e218115a5483d92aeeed2587810c3bd042d224ccb4a0f805beb49493f7862bd8  $NVIDIA_UTILS" | sha256sum --check -
+pacman -U --noconfirm "$NVIDIA_UTILS"
+rm -f "$NVIDIA_UTILS"
+
 pacman -S --noconfirm \
     linux-cachyos-lts \
     linux-cachyos-lts-nvidia-580xx \
-    nvidia-580xx-utils \
     lib32-nvidia-580xx-utils \
     nvidia-580xx-settings \
     nvidia-container-toolkit \
