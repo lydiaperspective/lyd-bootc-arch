@@ -1,10 +1,10 @@
 #!/bin/bash
 set -ouex pipefail
 
-# CachyOS on an AMD FX-6300 and an NVIDIA GTX 1060.
+# CachyOS on an Intel Kaby Lake Core i5-7600 / i7-7700-class CPU and an NVIDIA GTX 1060.
 #
-# CPU: the FX-6300 has no AVX2, so only the generic [cachyos] repo is added. Never add the
-# cachyos-v3, -v4 or -znver4 repos here: their programs crash on this CPU.
+# The image targets x86-64-v3 (including AVX2) rather than v4. Do not enable the v4 or
+# Zen-specific repositories: the target CPU must remain compatible with x86-64-v3.
 # GPU: the GTX 1060 (Pascal) is supported by NVIDIA's 580xx legacy driver series.
 
 bash /ctx/apps/cachyos-repo.sh
