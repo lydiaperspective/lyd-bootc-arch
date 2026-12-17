@@ -1,0 +1,13 @@
+# Copy this file to the CIDATA partition as /wpa_supplicant.conf
+# Set your country code, SSID, and password before booting.
+# To change networks later, edit wpa_supplicant.conf on the CIDATA SD partition;
+# the Pi reloads it automatically on its next boot.
+# Add additional network={...} blocks for other networks the Pi may join.
+country=CA
+ctrl_interface=DIR=/run/wpa_supplicant GROUP=wheel
+update_config=1
+
+network={
+    ssid="YOUR_WIFI_NETWORK_NAME"
+    psk="YOUR_WIFI_PASSWORD"
+}

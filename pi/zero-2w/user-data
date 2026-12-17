@@ -1,0 +1,14 @@
+#cloud-config
+hostname: lyd-pi-zero-2w
+manage_etc_hosts: true
+ssh_pwauth: false
+disable_root: true
+users:
+  - name: alarm
+    gecos: Lyd Pi administrator
+    groups: [wheel]
+    shell: /bin/bash
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY

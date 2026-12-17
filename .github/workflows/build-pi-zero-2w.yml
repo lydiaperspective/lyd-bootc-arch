@@ -1,0 +1,74 @@
+---
+name: Build Pi Zero 2 W
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pi/zero-2w/**'
+      - '.github/workflows/build-pi-zero-2w.yml'
+  pull_request:
+    paths:
+      - 'pi/zero-2w/**'
+      - '.github/workflows/build-pi-zero-2w.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build:
+    name: Build Arch ARM64 bootc and SD image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            podman dosfstools e2fsprogs parted xz-utils libarchive-tools \
+            curl gnupg jq util-linux
+
+      - name: Build and assemble image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          PUBLISH_IMAGE: ${{ github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          chmod +x pi/zero-2w/build-image.sh
+          sudo --preserve-env=GITHUB_TOKEN,GITHUB_ACTOR,GITHUB_SHA,PUBLISH_IMAGE \
+            pi/zero-2w/build-image.sh
+
+      - name: Upload SD-card artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lyd-pi-zero-2w-sdcard
+          path: |
+            pi/zero-2w/.build/lyd-pi-zero-2w.img.xz
+            pi/zero-2w/.build/lyd-pi-zero-2w.img.xz.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Publish image release
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="pi-zero-2w-$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" \
+            pi/zero-2w/.build/lyd-pi-zero-2w.img.xz \
+            pi/zero-2w/.build/lyd-pi-zero-2w.img.xz.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Lyd Pi Zero 2 W $tag" \
+            --notes "Experimental Arch Linux ARM bootc image for Raspberry Pi Zero 2 W. Configure SSH and optional Wi-Fi on the CIDATA partition before first boot. See pi/zero-2w/README.md."

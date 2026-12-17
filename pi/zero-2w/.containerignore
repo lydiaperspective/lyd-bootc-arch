@@ -1,0 +1,6 @@
+.build/
+*.img
+*.img.xz
+*.sha256
+*.tar.gz
+*.tar.gz.sig
