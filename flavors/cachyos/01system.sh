@@ -1,7 +1,7 @@
 #!/bin/bash
 set -ouex pipefail
 
-# CachyOS on an Intel Kaby Lake i5/i7-7700-class CPU and an NVIDIA GTX 1060.
+# CachyOS on an Intel Kaby Lake Core i5-7600 / i7-7700-class CPU and an NVIDIA GTX 1060.
 #
 # The image targets x86-64-v3 (including AVX2) rather than v4. Do not enable the v4 or
 # Zen-specific repositories: the target CPU must remain compatible with x86-64-v3.
