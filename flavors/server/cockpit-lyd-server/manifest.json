@@ -1,0 +1,9 @@
+{
+  "version": 0,
+  "menu": {
+    "index": {
+      "label": "Server Manager",
+      "order": 35
+    }
+  }
+}
