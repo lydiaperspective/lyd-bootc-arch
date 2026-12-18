@@ -6,6 +6,7 @@ const checks = [
     ["NetworkManager devices", ["nmcli", "device", "status"], "none"],
     ["Firewall runtime zones", ["firewall-cmd", "--list-all-zones"], "try"],
     ["Firewall permanent zones", ["firewall-cmd", "--permanent", "--list-all-zones"], "try"],
+    ["Named Tailscale service records", ["cat", "/var/lib/lyd/tailscale-services.tsv"], "try"],
     ["Named port records", ["cat", "/var/lib/lyd/firewalld-ports.tsv"], "try"],
     ["Tailscale status", ["tailscale", "status"], "none"],
     ["Tailscale Serve", ["tailscale", "serve", "status"], "try"],
@@ -15,6 +16,12 @@ const checks = [
 const inventory = document.getElementById("inventory");
 const refresh = document.getElementById("refresh");
 const status = document.getElementById("status");
+// Cockpit expects superuser to be omitted for ordinary user commands.
+function run(args, privilege) {
+    const options = { err: "message", environ: ["LC_ALL=C"] };
+    if (privilege !== "none") options.superuser = privilege;
+    return cockpit.spawn(args, options);
+}
 async function load() {
     refresh.disabled = true;
     status.textContent = "Reading host configuration…";
@@ -29,7 +36,7 @@ async function load() {
             section.append(heading, output);
             inventory.append(section);
             try {
-                const result = await cockpit.spawn(args, { superuser: privilege, err: "message", environ: ["LC_ALL=C"] });
+                const result = await run(args, privilege);
                 output.textContent = result.trim() || "No entries";
             } catch (error) {
                 output.textContent = "Unavailable: " + (error.message || String(error));
