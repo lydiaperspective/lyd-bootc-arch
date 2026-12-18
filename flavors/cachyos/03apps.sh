@@ -9,7 +9,8 @@ pacman -S --noconfirm --needed \
     lib32-gamemode \
     gamescope \
     pyside6 \
-    sunshine
+    sunshine \
+    opencode
 
 # Sunshine is installed in the image; `lyd setup sunshine` enables its user service and firewall.
 install -Dm755 /ctx/flavor/setup-sunshine /usr/libexec/lyd/setup-sunshine
