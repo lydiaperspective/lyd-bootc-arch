@@ -6,7 +6,8 @@ set -ouex pipefail
 pacman -S --noconfirm \
     pyside6 \
     android-tools \
-    rclone
+    rclone \
+    opencode
 
 # Install this flavor's Flatpak manifest; the first-boot service installs it.
 install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks
