@@ -1,5 +1,8 @@
 #!/bin/bash
-set -ouex pipefail
-# Install the native Cockpit inventory module only on the server flavor.
+set -euo pipefail
+
+# Install the static Cockpit module. It runs inside Cockpit and adds no web server or listening port.
 install -d -m 0755 /usr/share/cockpit/lyd-server
-install -m 0644 /ctx/flavor/cockpit-lyd-server/{manifest.json,index.html,index.js,style.css} /usr/share/cockpit/lyd-server/
+cp -a /ctx/flavor/cockpit-lyd-server/. /usr/share/cockpit/lyd-server/
+find /usr/share/cockpit/lyd-server -type d -exec chmod 0755 {} +
+find /usr/share/cockpit/lyd-server -type f -exec chmod 0644 {} +

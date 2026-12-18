@@ -116,7 +116,7 @@ update_firewalld_record() {
     fi
 
     awk -F '\t' -v z="$zone" -v p="$port" -v proto="$protocol" \
-        '$1 != z || $2 != p || $3 != proto' "$tmp" > "$filtered"
+        '$1 != z || !(($2 == p && $3 == proto) || ($2 == p "/" proto && NF == 3))' "$tmp" > "$filtered"
     if [[ -n "$description" ]]; then
         printf '%s\t%s\t%s\t%s\n' "$zone" "$port" "$protocol" "$description" >> "$filtered"
     fi
@@ -248,7 +248,7 @@ firewalld_list() {
             port=${item%/*}
             protocol=${item#*/}
             description=$(as_root awk -F '\t' -v z="$zone" -v p="$port" -v proto="$protocol" \
-                '$1 == z && $2 == p && $3 == proto { print $4; exit }' "$firewalld_state" 2>/dev/null || true)
+                '$1 == z && (($2 == p && $3 == proto && NF >= 4) || ($2 == p "/" proto && NF == 3)) { print (NF >= 4 ? $4 : $3); exit }' "$firewalld_state" 2>/dev/null || true)
             [[ -n "$description" ]] || description="(no description)"
             printf '%-12s %-14s %s\n' "$zone" "$item" "$description"
         done

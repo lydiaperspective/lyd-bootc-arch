@@ -15,8 +15,8 @@ One base, several flavors. Each flavor adds its own desktop and apps:
   and a GTX 1060. Needs UEFI boot
 - `deck`: CachyOS Handheld for the Steam Deck: boots into Game Mode, with Plasma as Desktop Mode.
   Installing replaces SteamOS, and needs a USB keyboard
-- `server`: headless, with Cockpit, firewalld, Podman Compose and a Cockpit Image Updates page
-  for checking, applying and rolling back bootc image deployments
+- `server`: headless, with Cockpit, firewalld, Podman Compose, Lyd Server Manager and a Cockpit
+  Image Updates page for checking, applying and rolling back bootc image deployments
 
 On the KDE and HTPC flavors, Discover also checks for and stages bootc image updates through
 [PackageKit-bootc](https://github.com/FyraLabs/PackageKit-bootc). Discover is rebuilt from the
@@ -27,7 +27,10 @@ Applying an image update stages it for the next boot, so a reboot is required.
 
 The server image's Image Updates page is provided by
 [cockpit-bootc](https://github.com/pbuchan-rh/cockpit-bootc). It is built into the image and uses
-Cockpit's administrative access for image-management actions.
+Cockpit's administrative access for image-management actions. Lyd Server Manager is another
+built-in Cockpit page for live ports, Firewalld rules/zones, network interfaces, rootless Podman
+containers and the existing Tailscale Serve workflow. It uses the existing `lyd` CLI for changes;
+Compose/Quadlet and unified application workflows are not yet enabled.
 
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
 libvirt. To enable SSH access over your tailnet, run `lyd setup tailscale ssh` after joining.

@@ -1,12 +1,31 @@
 # Lyd Server Manager
 
-Native Cockpit module installed only on the server flavor. The initial inventory is read-only and uses Cockpit authentication; rootless Podman runs as the signed-in user.
+A static Cockpit module installed at `/usr/share/cockpit/lyd-server`. It adds a **Server Manager** navigation entry and runs within Cockpit; it does not start a separate web server or open another port.
+
+## Current features
+
+- Overview of live TCP/UDP listeners, Firewalld port rules, NetworkManager devices, rootless Podman containers and `lyd tailscale serve list` output.
+- Sortable port/rule/container tables; port filters for search, protocol, interface, Firewalld zone, container, direct firewall exposure and configured Tailscale Serve backends.
+- Firewalld zone/rule discovery, runtime vs permanent port-rule state, legacy/new `firewalld-ports.tsv` metadata parsing, and add/remove for lyd-managed single-port rules in `public` and `tailscale`.
+- Network interface/address discovery.
+- Rootless Podman inventory in the Cockpit user's context, with read-only Compose-project grouping from Podman labels and Quadlet associations from systemd-unit labels.
+- Tailscale peer/connection overview from `tailscale status --json`, plus lyd-managed Serve endpoints.
+- User systemd services in application discovery.
+- Separate navigation for Applications, Tailscale, Compose, Quadlets, Activity and Settings. Workflows that are not implemented yet are explicitly marked, and unmanaged configuration is not changed.
+
+## Safety and compatibility
+
+The existing `lyd firewall` and `lyd tailscale serve` commands remain the configuration interface and metadata source. The UI recognizes the legacy 3-field firewall TSV (`zone`, `port/protocol`, `description`) and the newer 4-field TSV (`zone`, `port`, `protocol`, `description`). GUI-triggered privileged `lyd` calls set `LYD_SERVER_MANAGER=1`; the network-management CLI only accepts that opt-in when running as root. Ordinary root invocations remain rejected, preserving the existing CLI guard.
+
+The UI never automatically opens a port, enables Funnel, alters tailnet policy, or manages root-owned Podman containers. Rules and Tailscale endpoints without recognized lyd metadata are displayed as externally managed and cannot be removed from this view. Listener and firewall observations are informational; they do not prove external reachability.
+
+## Build/install
+
+`flavors/server/03cockpit-server-manager.sh` copies the static module into the image. Cockpit discovers it from its package manifest. The package is built only into the server flavor and needs no Node/npm build step.
 
 ## Acceptance checks
 
 - Build and boot the server image, then open Server Manager in Cockpit.
-- Compare listening sockets, interfaces, runtime and permanent firewall zones, Tailscale services and containers with the corresponding host commands.
-- Repeat without administrative access and with Tailscale disconnected.
-- Verify that refreshing does not modify host configuration.
-
-Firewall configuration alone does not establish actual network reachability. Configuration editing and unified application management remain future work.
+- Compare sockets, interfaces, runtime/permanent firewall zones, Tailscale Serve entries and containers with host commands.
+- Verify refresh is read-only, and test with administrative access unavailable and Tailscale disconnected.
+- Confirm rootless container inventory remains in the signed-in user's Podman context.
