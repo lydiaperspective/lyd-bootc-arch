@@ -1,4 +1,6 @@
 #!/bin/bash
+# agetty can leave ECHO disabled when --noreset is used; restore normal interactive input.
+if [[ -t 0 ]]; then stty sane; fi
 # The installer: asks which system, which disk, whether to encrypt it and the computer's name,
 # then installs the image with bootc. Its settings and image list are in /etc/installer.conf
 # (written by build.sh). The user is created on the first boot by the image (plasma-setup or first-user.service);
