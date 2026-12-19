@@ -325,6 +325,27 @@
       return `<tr><td>${text(path)}</td><td>${text(target || "Missing or inaccessible")}</td></tr>`;
     })).then(rows => { paths.innerHTML = table(["Standard path", "Current location"], rows); });
   }
+
+  function renderHostTools() {
+    const tools = [
+      ["Disks", "/storage", "Inspect drives, partitions, filesystems, and mounts."],
+      ["Accounts and permissions", "/users", "Manage user accounts, access, and SSH keys."],
+      ["Services", "/system/services", "Inspect, start, stop, and enable systemd units."],
+      ["Logs", "/system/logs", "Filter the system journal."],
+      ["Hardware", "/system/hwinfo", "Inspect CPU, memory, firmware, and hardware information."],
+      ["Podman containers", "/podman", "Manage containers, pods, images, and logs."],
+      ["Network configuration", "/network", "Manage NetworkManager profiles, addresses, and routes."],
+      ["Image updates", "/bootc", "Check, stage, or roll back bootc deployments."],
+      ["Terminal", "/system/terminal", "Open an interactive terminal as your signed-in user."],
+      ["File browser", "/files", "Browse and manage files with your account permissions."],
+      ["Virtual machines", "/machines", "Manage libvirt virtual machines."],
+    ];
+    const cards = tools.map(([label, path, description]) =>
+      `<article class="card host-tool"><h2><button type="button" class="button" data-cockpit-page="${path}">${label}</button></h2><p>${description}</p></article>`
+    );
+    content.innerHTML = section("Host tools", "Open the existing host tools in this web session. Administrative actions keep their normal permission checks.") +
+      `<div class="cards">${cards.join("")}</div>`;
+  }
   function renderQuadlets() {
     const units = new Map();
     for (const container of state.containers) {
@@ -364,7 +385,7 @@
     content.innerHTML = `${section(info[0], info[1])}<section class="panel">${empty("Not available yet", "This workflow is not enabled in the initial Cockpit package. Existing configuration is left untouched.")}</section>`;
   }
   function render() {
-    const renderers = { overview: renderOverview, ports: renderPorts, firewall: renderFirewall, network: renderNetwork, containers: renderContainers, applications: renderApplications, compose: renderCompose, "compose-new": renderComposeNew, quadlets: renderQuadlets, tailscale: renderTailscale, storage: renderStorage };
+    const renderers = { overview: renderOverview, ports: renderPorts, firewall: renderFirewall, network: renderNetwork, containers: renderContainers, applications: renderApplications, compose: renderCompose, "compose-new": renderComposeNew, quadlets: renderQuadlets, tailscale: renderTailscale, storage: renderStorage, "host-tools": renderHostTools };
     (renderers[state.page] || (() => renderPlaceholder(state.page)))();
     document.querySelectorAll("#navigation a").forEach(a => {
       const active = a.dataset.page === state.page || (a.dataset.page === "compose" && state.page === "compose-new");
@@ -453,6 +474,11 @@
     $("#manager-dialog input[name=port]").value = port;
   }
   document.addEventListener("click", async event => {
+    const hostTool = event.target.closest("[data-cockpit-page]");
+    if (hostTool) {
+      cockpit.jump(hostTool.dataset.cockpitPage);
+      return;
+    }
     const sortHeader = event.target.closest("th[data-sort-index]");
     if (sortHeader) { sortTable(sortHeader); return; }
     const link = event.target.closest("[data-page], [data-page-link]");

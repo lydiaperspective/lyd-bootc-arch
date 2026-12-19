@@ -1,6 +1,24 @@
 # Lyd Server Manager
 
-A static Cockpit module installed at `/usr/share/cockpit/lyd-server`. It adds a **Server Manager** navigation entry and runs within Cockpit; it does not start a separate web server or open another port.
+A Cockpit module installed at `/usr/share/cockpit/lyd-server`. It has its own
+web entry point at `https://127.0.0.1:9443/lyd-server` on the server. It uses
+the same Cockpit HTTPS service, login, and administrative access controls.
+The existing **Server Manager** entry on port 9090 is still available.
+
+## Connect remotely
+
+Port 9443 binds only to the server's IPv4 loopback address and is not opened
+in Firewalld. From your workstation, forward it over SSH:
+
+```sh
+ssh -N -L 127.0.0.1:9443:127.0.0.1:9443 user@server
+```
+
+With that terminal open, visit `https://127.0.0.1:9443/lyd-server` in your
+browser and sign in with your usual Cockpit account. **Host Tools** opens the
+installed disks, accounts, services, logs, hardware, networking, Podman,
+bootc updates, terminal, file browser and virtual machine pages in that same
+web session.
 
 ## Current features
 
@@ -43,6 +61,8 @@ The UI never automatically opens a port, enables Funnel, alters tailnet policy, 
 ## Acceptance checks
 
 - Build and boot the server image, then open Server Manager in Cockpit.
+- Verify 9443 only listens on `127.0.0.1` and the existing 9090 listener still works.
+- Connect through an SSH forward, sign in at `/lyd-server`, and open the installed Host Tools.
 - Compare sockets, interfaces, runtime/permanent firewall zones, Tailscale Serve entries and containers with host commands.
 - Verify refresh is read-only, and test with administrative access unavailable and Tailscale disconnected.
 - Confirm rootless container inventory remains in the signed-in user's Podman context.

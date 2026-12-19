@@ -28,9 +28,10 @@ Applying an image update stages it for the next boot, so a reboot is required.
 The server image's Image Updates page is provided by
 [cockpit-bootc](https://github.com/pbuchan-rh/cockpit-bootc). It is built into the image and uses
 Cockpit's administrative access for image-management actions. Lyd Server Manager is another
-built-in Cockpit page for live ports, Firewalld rules/zones, network interfaces, rootless Podman
-containers and the existing Tailscale Serve workflow. It uses the existing `lyd` CLI for changes;
-Compose/Quadlet and unified application workflows are not yet enabled.
+built-in web interface for live ports, Firewalld rules and zones, network interfaces, Tailscale
+Serve, and creating and starting rootless Compose projects. Open **Server Manager** in Cockpit
+or use its [dedicated HTTPS entry point](flavors/server/cockpit-lyd-server/README.md#connect-remotely)
+on loopback port 9443. Both entry points use the same Cockpit account and host tools.
 
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
 libvirt. To enable SSH access over your tailnet, run `lyd setup tailscale ssh` after joining.
