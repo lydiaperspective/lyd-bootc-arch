@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Optional storage setup</h1>
+<p><a href="{{ url_for('overview') }}">Back to storage overview</a></p>
+<section class="panel">
+  <h2>1. Attach a formatted partition</h2>
+  <p>Every mount goes under <code>/var/lydsrv/Mnt/</code>. This never formats a partition or replaces a configured mount.</p>
+  {% if disks %}
+  <form method="post" action="{{ url_for('apply_storage', operation='mount') }}" class="fields">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Partition
+      <select name="uuid" required>
+        <option value="">Choose a partition</option>
+        {% for disk in disks %}<option value="{{ disk.uuid }}">{{ disk.name }} · {{ disk.size }} · {{ disk.fstype }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Mount folder under /var/lydsrv/Mnt/
+      <input name="name" placeholder="data" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}" maxlength="64" required>
+    </label>
+    <label class="check"><input type="checkbox" name="boot" checked> Mount at boot</label>
+    <label class="check"><input type="checkbox" name="writable"> Make the filesystem root writable by the storage administrator</label>
+    <p>On ext4, Btrfs, and XFS this changes the owner and permissions of the root folder only. It does not change the ownership of existing files.</p>
+    <button type="submit">Mount partition</button>
+  </form>
+  {% else %}
+  <p>No unmounted supported partitions found. Attach an existing ext4, Btrfs, XFS, FAT or exFAT partition.</p>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2>2. Place empty standard folders</h2>
+  <p>Creates a folder on the chosen filesystem and links the standard path to it. Use <code>lyd pods</code> to move existing data.</p>
+  {% if mounts %}
+  <form method="post" action="{{ url_for('apply_storage', operation='link') }}" class="fields">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Standard folder
+      <select name="folder">{% for folder in folders %}<option>{{ folder }}</option>{% endfor %}</select>
+    </label>
+    <label>Destination filesystem
+      <select name="mount" required>
+        <option value="">Choose a mounted filesystem</option>
+        {% for mount in mounts %}<option value="{{ mount }}">/var/lydsrv/Mnt/{{ mount }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Link empty folder</button>
+  </form>
+  {% else %}
+  <p>No supported filesystems are mounted under /var/lydsrv/Mnt/.</p>
+  {% endif %}
+</section>
+{% endblock %}

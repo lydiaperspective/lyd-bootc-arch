@@ -32,6 +32,8 @@ built-in web interface for live ports, Firewalld rules and zones, network interf
 Serve, and creating and starting rootless Compose projects. Open **Server Manager** in Cockpit
 or use its [dedicated HTTPS entry point](flavors/server/cockpit-lyd-server/README.md#connect-remotely)
 on loopback port 9443. Both entry points use the same Cockpit account and host tools.
+The separate [standalone preview](flavors/server/standalone/README.md) on port 9444
+includes PAM login and the optional Lyd storage setup without a Cockpit dependency.
 
 Every flavor has Tailscale (run `sudo tailscale up` once to join your tailnet) and QEMU with
 libvirt. To enable SSH access over your tailnet, run `lyd setup tailscale ssh` after joining.

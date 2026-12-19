@@ -202,6 +202,90 @@ drive_target() {
   [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "Invalid drive mount name."
   printf '/var/lydsrv/Mnt/%s\n' "$1"
 }
+
+# Called by the authenticated Cockpit administrator. Keep the interactive CLI
+# unchanged, and refuse to replace a mounted or previously configured volume.
+setup_mount() (
+  [[ $EUID -eq 0 && $# -eq 5 ]] || die "Administrative access is required."
+  local admin="$1" uuid="$2" name="$3" at_boot="$4" writable="$5"
+  local device target fs options mount_options uid gid staged
+  [[ "$admin" == "$(cat /var/lib/lyd/admin-user)" && -n "$admin" ]] || die "Sign in as the recorded Lyd storage administrator."
+  uid="$(id -u "$admin")"; gid="$(id -g "$admin")"
+  [[ "$uid" -ne 0 && "$uuid" =~ ^[A-Za-z0-9._-]+$ && "$at_boot" =~ ^(yes|no)$ && "$writable" =~ ^(yes|no)$ ]] ||
+    die "Invalid storage request."
+  target="$(drive_target "$name")"
+  [[ "$(realpath -e /var/lydsrv/Mnt)" == /var/lydsrv/Mnt ]] || die "The mount root must be /var/lydsrv/Mnt."
+  exec 9>/var/lib/lyd/storage-setup.lock
+  flock -x 9
+  device="$(blkid -U "$uuid")" || die "The selected filesystem is no longer available."
+  [[ -b "$device" && "$(lsblk -ndo TYPE "$device")" == part ]] || die "Choose an existing formatted partition."
+  fs="$(lsblk -ndo FSTYPE "$device")"
+  mount_options="nodev,nosuid"
+  case "$fs" in
+    ext4|btrfs|xfs) ;;
+    vfat|exfat) mount_options+=",uid=$uid,gid=$gid,umask=007" ;;
+    *) die "This wizard supports ext4, Btrfs, XFS, FAT and exFAT partitions." ;;
+  esac
+  [[ -z "$(lsblk -ndo MOUNTPOINTS "$device")" ]] || die "The selected partition is already mounted."
+  [[ ! -e "$target" && ! -L "$target" ]] || die "The mount path already exists."
+  if drive_entry "$target" >/dev/null || findmnt --fstab --evaluate --source "$device" >/dev/null; then
+    die "The device or mount path is already configured in /etc/fstab."
+  fi
+  [[ -f /etc/fstab && ! -L /etc/fstab ]] || die "Expected /etc/fstab to be a regular file."
+  options="$mount_options,nofail"
+  [[ "$at_boot" == yes ]] || options+=",noauto"
+  staged="$(mktemp -d /etc/.lyd-fstab.XXXXXX)"
+  trap 'rm -f -- "$staged"/original "$staged"/next; rmdir -- "$staged"' EXIT
+  cp -p -- /etc/fstab "$staged/original"
+  cp -p -- "$staged/original" "$staged/next"
+  printf '\nUUID=%s %s %s %s 0 0\n' "$uuid" "$target" "$fs" "$options" >> "$staged/next"
+  mkdir -- "$target"
+  if ! mount -t "$fs" -o "$mount_options" -- "$device" "$target"; then
+    rmdir -- "$target"
+    die "Could not mount the selected filesystem; fstab was not changed."
+  fi
+  if ! cmp -s -- "$staged/original" /etc/fstab || ! mv -T -- "$staged/next" /etc/fstab; then
+    umount -- "$target" && rmdir -- "$target"
+    die "Could not save fstab. Check whether $target is still mounted."
+  fi
+  systemctl daemon-reload
+  if [[ "$writable" == yes && "$fs" =~ ^(ext4|btrfs|xfs)$ ]]; then
+    chown --no-dereference "$uid:$gid" "$target" && chmod u+wx -- "$target" ||
+      die "The drive is mounted, but its root directory permissions could not be updated."
+  fi
+  printf 'Mounted %s at %s.\n' "$device" "$target"
+)
+
+# First-time placement only. rmdir refuses files and live mountpoints, so
+# populated folders stay under the existing, interactive lyd pods move flow.
+setup_folder() {
+  need_user
+  [[ $# -eq 2 && "$(id -un)" == "$(cat /var/lib/lyd/admin-user)" ]] || die "Sign in as the recorded Lyd storage administrator."
+  local folder="$1" name="$2" source="/var/lydsrv/$1" mount_root destination
+  case "$folder" in Backups|Config|Fileshare|Media|Pictures|Pods|Storage) ;; *) die "Unknown standardized folder." ;; esac
+  mount_root="$(drive_target "$name")"
+  [[ "$(realpath -e -- "$mount_root")" == "$mount_root" ]] &&
+    findmnt -n -M "$mount_root" -t ext4,btrfs,xfs,vfat,exfat >/dev/null ||
+    die "Choose an active filesystem mounted under /var/lydsrv/Mnt."
+  destination="$mount_root/$folder"
+  if [[ -L "$source" && "$(readlink -- "$source")" == "$destination" && -d "$destination" ]]; then
+    printf '%s is already linked to %s.\n' "$source" "$destination"
+    return
+  fi
+  [[ -d "$source" && ! -L "$source" ]] || die "The standard path is missing or already linked."
+  mkdir -m 2775 -- "$destination" || die "Could not create $destination. Check mount permissions and choose an unused location."
+  if ! rmdir -- "$source"; then
+    rmdir -- "$destination" || true
+    die "The source must be an empty directory. Use lyd pods to move existing data."
+  fi
+  if ! ln -sT -- "$destination" "$source"; then
+    mkdir -m 2775 -- "$source" || true
+    rmdir -- "$destination" || true
+    die "Could not link $source; check the standard path before retrying."
+  fi
+  printf 'Linked %s to %s.\n' "$source" "$destination"
+}
+
 drive_list() {
   need_user
   local src target fs opts status found=0 uuid automount_unit
@@ -480,6 +564,8 @@ HELP
 
 main() {
   case "${1:-}" in
+    setup-mount) shift; setup_mount "$@" ;;
+    setup-folder) shift; setup_folder "$@" ;;
     drives) shift; drive_command "$@" ;;
     pods)
       if [[ $# -eq 1 || "${2:-}" == --help || "${2:-}" == -h ]]; then
