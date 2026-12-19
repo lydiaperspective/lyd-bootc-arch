@@ -53,6 +53,10 @@ jobs:
         run: |
           just check
 
+      - name: Check Server Manager JavaScript syntax
+        if: matrix.flavor == 'server'
+        run: node --check flavors/server/cockpit-lyd-server/index.js
+
       - name: Image Name
         id: image-name
         run: |
