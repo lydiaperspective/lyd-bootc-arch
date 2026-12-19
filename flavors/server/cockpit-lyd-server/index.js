@@ -7,6 +7,10 @@
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const text = value => escapeHtml(value || "—");
   const run = (args, elevated = false) => cockpit.spawn(args, { err: "message", superuser: elevated ? "try" : undefined, environ: elevated && args[0] === "lyd" ? ["LYD_SERVER_MANAGER=1"] : undefined }).then(out => out.trim());
+  function composeCommand(command, data = {}) {
+    return cockpit.spawn(["/usr/libexec/lyd/compose-projects", command], { err: "message" })
+      .input(JSON.stringify(data));
+  }
   const notify = (message, kind = "success") => {
     const node = $("#notice"); node.textContent = message; node.className = `notice ${kind}`; node.hidden = false;
     window.clearTimeout(notify.timer); notify.timer = window.setTimeout(() => { node.hidden = true; }, 6500);
@@ -216,7 +220,110 @@
       const ports = containers.map(containerPorts).filter(value => value && value !== "—").join(", ");
       return `<tr><td><strong>${text(name)}</strong></td><td>${running}/${containers.length} running</td><td>${text(members)}</td><td>${text(ports || "No published ports")}</td><td>Podman Compose labels</td></tr>`;
     });
-    content.innerHTML = `${section("Compose projects", "Projects are inferred from Podman Compose labels on rootless containers.")}<div class="callout">This inventory does not locate or edit Compose files and does not start or stop projects. Compose files remain authoritative; use Cockpit Podman or the existing project workflow for operations.</div>${panel("Discovered projects", table(["Project", "Containers", "Members", "Published ports", "Discovery source"], rows, "No rootless containers with Compose project labels were found."))}`;
+    content.innerHTML = section("Compose projects", "Create a project or discover deployments from rootless Podman labels.",
+      `<a class="button primary" href="#compose-new" data-page="compose-new">New Compose project</a>`) +
+      panel("Saved projects", `<div id="saved-compose" role="status">Loading…</div>`, "Private project definitions under /var/lydsrv/Pods") +
+      panel("Discovered projects", table(["Project", "Containers", "Members", "Published ports", "Discovery source"], rows, "No rootless containers with Compose project labels were found."));
+    const saved = $("#saved-compose");
+    composeCommand("list").then(output => {
+      const projects = JSON.parse(output);
+      saved.innerHTML = table(["Project", ""], projects.map(name => `<tr><td>${text(name)}</td><td><button class="button" data-action="start-compose" data-name="${text(name)}">Start project</button></td></tr>`));
+    }).catch(error => { saved.textContent = error.message || String(error); });
+  }
+
+  function guidedCompose(form) {
+    const fields = new FormData(form);
+    const image = fields.get("image").trim();
+    if (!image) throw new Error("Enter a container image before generating Compose YAML.");
+    const lines = ["services:", "  app:", `    image: ${JSON.stringify(image)}`];
+    for (const field of ["ports", "volumes", "environment"]) {
+      const entries = parseLines(fields.get(field));
+      if (entries.length) lines.push(`    ${field}:`, ...entries.map(entry => `      - ${JSON.stringify(entry)}`));
+    }
+    if (fields.get("restart")) lines.push(`    restart: ${JSON.stringify(fields.get("restart"))}`);
+    return `${lines.join("\n")}\n`;
+  }
+
+  function renderComposeNew() {
+    content.innerHTML = section("New Compose project", "Save a rootless project under /var/lydsrv/Pods. Saving does not start containers or change exposure.") +
+      `<form id="compose-editor" class="panel compose-editor">
+        <label>Project name<input class="input" name="name" required maxlength="63" pattern="[a-z0-9][a-z0-9_\\-]*" placeholder="media-server"></label>
+        <fieldset id="compose-guided">
+          <legend>Guided setup</legend>
+          <label>Container image<input class="input" name="image" placeholder="docker.io/library/nginx:alpine"></label>
+          <label>Restart policy<select name="restart"><option value="">Default</option><option>unless-stopped</option><option>on-failure</option><option>always</option></select></label>
+          <label>Published ports<textarea class="input" name="ports" rows="3" placeholder="127.0.0.1:8080:80/tcp"></textarea></label>
+          <p class="muted">One mapping per line. Use 127.0.0.1 for a local Serve backend. A wildcard bind can expose a service directly, subject to host rules.</p>
+          <label>Storage mounts<textarea class="input" name="volumes" rows="3" placeholder="/var/lydsrv/Config/media-server:/config"></textarea></label>
+          <p class="muted">Use Config for configuration, Storage for bulk data, or the existing Media, Pictures, Fileshare and Backups paths.</p>
+          <label>Container environment<textarea class="input" name="environment" rows="3" placeholder="TZ=UTC"></textarea></label>
+        </fieldset>
+        <button type="button" class="button" id="compose-manual">Switch to manual YAML</button>
+        <label id="compose-yaml-field" hidden>compose.yml<textarea class="input" name="source" spellcheck="false" rows="14"></textarea></label>
+        <label>Optional project .env<textarea class="input" name="env" spellcheck="false" rows="3" placeholder="VARIABLE=value"></textarea></label>
+        <div class="toolbar"><button class="button" type="button" id="compose-preview">Review published ports</button><button class="button primary">Save project</button></div>
+        <p id="compose-result" role="status"></p>
+        <section id="compose-exposure"></section>
+      </form>`;
+    const form = $("#compose-editor");
+    const yamlField = $("#compose-yaml-field");
+    const result = $("#compose-result");
+    const source = form.elements.source;
+    $("#compose-manual").addEventListener("click", () => {
+      if (!yamlField.hidden) {
+        if (source.value !== source.defaultValue && !window.confirm("Switch back to the guided fields? Manual edits do not change those fields.")) return;
+        yamlField.hidden = true;
+        $("#compose-guided").hidden = false;
+        $("#compose-manual").textContent = "Switch to manual YAML";
+        return;
+      }
+      source.value = form.elements.image.value.trim() ? guidedCompose(form) : "services:\n";
+      source.defaultValue = source.value;
+      yamlField.hidden = false;
+      $("#compose-guided").hidden = true;
+      $("#compose-manual").textContent = "Switch to guided setup";
+      source.focus();
+    });
+
+    async function review(save) {
+      const buttons = form.querySelectorAll("button");
+      buttons.forEach(button => { button.disabled = true; });
+      const exposure = $("#compose-exposure", form);
+      exposure.replaceChildren();
+      result.textContent = save ? "Saving project…" : "Reading published ports…";
+      try {
+        const fields = new FormData(form);
+        const name = fields.get("name");
+        const definition = yamlField.hidden ? guidedCompose(form) : source.value;
+        const response = await composeCommand(save ? "save" : "preview", { name, source: definition, env: fields.get("env") });
+        const ports = JSON.parse(response);
+        result.textContent = save ? `Saved /var/lydsrv/Pods/${name}/compose.yml` : "Review the host ports below, then save the project.";
+        const rows = ports.map(({ port, protocol }) => {
+          const actions = save ? `<button type="button" class="button" data-action="add-firewall" data-port="${port}/${protocol}">Configure Firewalld</button> ${protocol === "tcp" ? `<button type="button" class="button" data-action="add-tailservice" data-port="${port}">Configure Tailscale Serve</button>` : ""}` : "";
+          return `<tr><td>${port}/${protocol}</td><td>${actions}</td></tr>`;
+        });
+        exposure.innerHTML = panel("Published host ports", table(["Port", ""], rows, "No literal host ports found. Variable-based and ranged mappings require manual review."), "Direct rules and Serve are separate, optional actions. For Serve, publish the HTTP backend on 127.0.0.1.");
+      } catch (error) {
+        result.textContent = error.message || String(error);
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    }
+    $("#compose-preview").addEventListener("click", () => review(false));
+    form.addEventListener("submit", event => { event.preventDefault(); review(true); });
+  }
+
+  function renderStorage() {
+    const folders = ["Backups", "Config", "Fileshare", "Media", "Mnt", "Pictures", "Pods", "Storage"];
+    content.innerHTML = section("Lyd storage folders", "Shared paths for Compose projects, application data, and mounted disks.") +
+      panel("Standardized folders", `<div id="storage-paths" role="status">Resolving paths…</div>`,
+        "Use Cockpit Storage to manage disks. To relocate a supported folder, run <code>lyd pods &lt;folder&gt; mv &lt;destination&gt;</code> in the Terminal.");
+    const paths = $("#storage-paths");
+    Promise.all(folders.map(async folder => {
+      const path = `/var/lydsrv/${folder}`;
+      const target = await run(["realpath", "-e", "--", path]).catch(() => "");
+      return `<tr><td>${text(path)}</td><td>${text(target || "Missing or inaccessible")}</td></tr>`;
+    })).then(rows => { paths.innerHTML = table(["Standard path", "Current location"], rows); });
   }
   function renderQuadlets() {
     const units = new Map();
@@ -257,14 +364,23 @@
     content.innerHTML = `${section(info[0], info[1])}<section class="panel">${empty("Not available yet", "This workflow is not enabled in the initial Cockpit package. Existing configuration is left untouched.")}</section>`;
   }
   function render() {
-    const renderers = { overview: renderOverview, ports: renderPorts, firewall: renderFirewall, network: renderNetwork, containers: renderContainers, applications: renderApplications, compose: renderCompose, quadlets: renderQuadlets, tailscale: renderTailscale };
+    const renderers = { overview: renderOverview, ports: renderPorts, firewall: renderFirewall, network: renderNetwork, containers: renderContainers, applications: renderApplications, compose: renderCompose, "compose-new": renderComposeNew, quadlets: renderQuadlets, tailscale: renderTailscale, storage: renderStorage };
     (renderers[state.page] || (() => renderPlaceholder(state.page)))();
-    document.querySelectorAll("#navigation a").forEach(a => a.classList.toggle("active", a.dataset.page === state.page));
+    document.querySelectorAll("#navigation a").forEach(a => {
+      const active = a.dataset.page === state.page || (a.dataset.page === "compose" && state.page === "compose-new");
+      a.classList.toggle("active", active);
+      if (active) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
   }
   async function refresh() {
     const button = $("#refresh"); if (button) button.disabled = true;
     if (!content.innerHTML) content.innerHTML = `<div class="loading">Reading live server configuration…</div>`;
-    try { await collect(); render(); $("#last-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`; }
+    try {
+      await collect();
+      if (!$("#compose-editor")) render();
+      $("#last-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    }
     catch (error) { notify(error.message || String(error), "error"); }
     if (button) button.disabled = false;
   }
@@ -320,29 +436,46 @@
     form.addEventListener("submit", async event => { if (event.submitter?.value !== "submit") return; event.preventDefault(); const data = Object.fromEntries(new FormData(form)); await onSubmit(data, d); });
     d.addEventListener("close", () => d.remove()); d.showModal();
   }
-  function openAddFirewall() {
+  function openAddFirewall(port = "") {
     dialog("Add firewall rule", `<label>Network exposure<select name="zone" required><option value="" selected disabled>Choose where to allow access</option><option value="lan">LAN (public zone)</option><option value="tailscale">Tailscale zone</option><option value="both">Both zones</option></select></label><label>Port<input class="input" name="port" required placeholder="8096/tcp" pattern="[0-9]{1,5}(/[Tt][Cc][Pp]|/[Uu][Dd][Pp])?"></label><label>Description<input class="input" name="description" required maxlength="120" placeholder="Media server"></label><p class="muted">This uses the existing <code>lyd firewall add</code> command. No application is exposed until you confirm.</p>`, async (data, d) => {
       if (!/^\d{1,5}(\/(tcp|udp))?$/i.test(data.port) || !data.description.trim()) { notify("Enter a valid port and description.", "error"); return; }
       try { await run(["lyd", "firewall", "add", data.zone, data.port, data.description.trim()], true); d.close(); notify("Firewall rule added."); await refresh(); }
       catch (error) { notify(error.message || String(error), "error"); }
     });
+    $("#manager-dialog input[name=port]").value = port;
   }
-  function openAddTailservice() {
+  function openAddTailservice(port = "") {
     dialog("Add Tailscale service", `<label>Service name<input class="input" name="name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,62}" placeholder="media"></label><label>Local backend port<input class="input" name="port" type="number" required min="1" max="65535" placeholder="8096"></label><label>Description<input class="input" name="description" required maxlength="120" placeholder="Media server"></label><p class="muted">Uses the existing lyd command: HTTPS on service port 443 to http://127.0.0.1:&lt;port&gt;. This does not change tailnet policy or enable Funnel.</p>`, async (data, d) => {
       if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(data.name) || !/^[0-9]{1,5}$/.test(data.port) || Number(data.port) < 1 || Number(data.port) > 65535 || !data.description.trim()) { notify("Enter a valid service name, backend port and description.", "error"); return; }
       try { await run(["lyd", "tailscale", "serve", "add", data.name, data.port, data.description.trim()], true); d.close(); notify(`Configured svc:${data.name}.`); await refresh(); }
       catch (error) { notify(error.message || String(error), "error"); }
     });
+    $("#manager-dialog input[name=port]").value = port;
   }
   document.addEventListener("click", async event => {
     const sortHeader = event.target.closest("th[data-sort-index]");
     if (sortHeader) { sortTable(sortHeader); return; }
     const link = event.target.closest("[data-page], [data-page-link]");
-    if (link) { event.preventDefault(); state.page = link.dataset.page || link.dataset.pageLink; location.hash = state.page; render(); return; }
+    if (link) { event.preventDefault(); location.hash = link.dataset.page || link.dataset.pageLink; return; }
     const button = event.target.closest("[data-action]"); if (!button) return;
     if (button.dataset.action === "refresh") { await refresh(); return; }
-    if (button.dataset.action === "add-firewall") { openAddFirewall(); return; }
-    if (button.dataset.action === "add-tailservice") { openAddTailservice(); return; }
+    if (button.dataset.action === "add-firewall") { openAddFirewall(button.dataset.port); return; }
+    if (button.dataset.action === "add-tailservice") { openAddTailservice(button.dataset.port); return; }
+    if (button.dataset.action === "start-compose") {
+      const name = button.dataset.name;
+      if (!window.confirm(`Start ${name} with rootless Podman? Its Compose file can publish ports and mount files.`)) return;
+      button.disabled = true;
+      try {
+        await composeCommand("start", { name });
+        notify(`Started ${name}.`);
+        await refresh();
+      } catch (error) {
+        notify(error.message || String(error), "error");
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
     if (button.dataset.action === "remove-tailservice") {
       const name = button.dataset.name;
       if (!window.confirm(`Remove the Tailscale Serve configuration for svc:${name}? This does not change tailnet policy.`)) return;
@@ -365,7 +498,12 @@
   document.addEventListener("input", event => { if (event.target.id === "port-search") updatePortTable(); if (event.target.id === "firewall-search") updateFirewallTable(); });
   document.addEventListener("change", event => { if (["protocol-filter", "interface-filter", "zone-port-filter", "container-filter", "exposure-filter"].includes(event.target.id)) updatePortTable(); if (event.target.id === "zone-filter") updateFirewallTable(); });
   $("#refresh").addEventListener("click", refresh);
-  window.addEventListener("hashchange", () => { const page = location.hash.slice(1); if (page) { state.page = page; render(); } });
+  window.addEventListener("hashchange", () => {
+    const page = location.hash.slice(1) || "overview";
+    if (page === state.page) return;
+    state.page = page;
+    render();
+  });
   const initialPage = location.hash.slice(1); if (initialPage) state.page = initialPage;
   const style = document.createElement("style"); style.textContent = `.pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 ui-monospace,SFMono-Regular,monospace;color:var(--muted);max-height:230px;overflow:auto}.dialog-form{padding:20px;min-width:min(420px,calc(100vw - 40px));display:grid;gap:14px}.dialog-form label{display:grid;gap:6px;font-size:12px;font-weight:650}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}dialog{padding:0;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--text);box-shadow:0 20px 70px #0005}dialog::backdrop{background:#07101db0}`; document.head.append(style);
   refresh();

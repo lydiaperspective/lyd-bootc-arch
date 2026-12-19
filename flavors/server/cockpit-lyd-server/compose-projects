@@ -1,0 +1,112 @@
+#!/usr/bin/python
+"""Create and start Compose projects in the signed-in user's Podman context."""
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+import yaml
+
+
+ROOT = Path("/var/lydsrv/Pods")
+NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
+
+
+def read_definition(source):
+    document = yaml.safe_load(source)
+    if not isinstance(document, dict) or not isinstance(document.get("services"), dict) or not document["services"]:
+        raise ValueError("Compose YAML must define at least one service.")
+
+    ports = set()
+    for service in document["services"].values():
+        if not isinstance(service, dict) or not isinstance(service.get("ports", []), list):
+            raise ValueError("Each service must be a mapping, and its ports must be a list.")
+        for entry in service.get("ports", []):
+            if isinstance(entry, dict):
+                published = str(entry.get("published", ""))
+                protocol = entry.get("protocol", "tcp")
+            elif isinstance(entry, str):
+                binding, _, protocol = entry.partition("/")
+                parts = binding.rsplit(":", 2)
+                published = parts[-2] if len(parts) > 1 else ""
+                protocol = protocol or "tcp"
+            else:
+                continue
+            if re.fullmatch(r"[0-9]{1,5}", published) and 0 < int(published) <= 65535 and protocol in ("tcp", "udp"):
+                ports.add((int(published), protocol))
+    return [{"port": port, "protocol": protocol} for port, protocol in sorted(ports)]
+
+
+def private_project(path):
+    try:
+        return (
+            not path.is_symlink() and path.is_dir()
+            and path.stat().st_uid == os.geteuid()
+            and not path.stat().st_mode & 0o077
+            and (path / "compose.yml").is_file()
+        )
+    except FileNotFoundError:
+        return False
+
+
+def main():
+    if os.geteuid() == 0:
+        raise ValueError("Use a regular Cockpit account to manage rootless projects.")
+    command = sys.argv[1] if len(sys.argv) == 2 else ""
+    if command == "list":
+        projects = sorted(path.name for path in ROOT.iterdir() if NAME.fullmatch(path.name) and private_project(path))
+        print(json.dumps(projects))
+        return
+
+    request = json.load(sys.stdin)
+    if command == "preview":
+        print(json.dumps(read_definition(request["source"])))
+        return
+    name = request["name"]
+    if not NAME.fullmatch(name):
+        raise ValueError("Use a lowercase project name with letters, numbers, hyphens or underscores.")
+    project = ROOT / name
+
+    if command == "save":
+        source = request["source"]
+        ports = read_definition(source)
+        project.mkdir(mode=0o700)
+        try:
+            if request.get("env"):
+                with (project / ".env").open("x") as file:
+                    file.write(request["env"])
+            pending = project / ".compose.yml.tmp"
+            with pending.open("x") as file:
+                file.write(source)
+            pending.rename(project / "compose.yml")
+        except OSError:
+            shutil.rmtree(project)
+            raise
+        print(json.dumps(ports))
+    elif command == "start":
+        if not private_project(project):
+            raise ValueError("The project must be a private directory owned by your account.")
+        subprocess.run(
+            ["podman", "--remote=false", "compose", "--project-name", name, "-f", "compose.yml", "up", "-d"],
+            cwd=project, check=True,
+        )
+    else:
+        raise ValueError("Unknown Compose operation.")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        main()
+    except FileExistsError:
+        sys.exit("A project with this name already exists. Choose another name.")
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        location = f" on line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        sys.exit(f"Invalid Compose YAML{location}.")
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

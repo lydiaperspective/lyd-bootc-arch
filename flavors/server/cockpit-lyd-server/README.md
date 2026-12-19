@@ -13,6 +13,23 @@ A static Cockpit module installed at `/usr/share/cockpit/lyd-server`. It adds a 
 - User systemd services in application discovery.
 - Separate navigation for Applications, Tailscale, Compose, Quadlets, Activity and Settings. Workflows that are not implemented yet are explicitly marked, and unmanaged configuration is not changed.
 
+## Creating a Compose project
+
+Open **Compose Projects → New Compose project**. Use the guided fields for a single
+service, or use manual mode to edit a multi-service Compose YAML file. The project
+is saved in a private directory at `/var/lydsrv/Pods/<name>/`, with `compose.yml`
+and an optional `.env`. **Start project** runs the definition with the signed-in
+user's rootless Podman context. Existing project directories cannot be overwritten.
+
+Review the literal published host ports to open prefilled Firewalld and Tailscale
+Serve forms after saving. Each change requires separate confirmation. Compose
+variable interpolation and ranged mappings are not included in the port preview.
+When configuring Serve, use a loopback HTTP backend such as `127.0.0.1:8080`.
+
+**Lyd Storage** shows the current paths and resolved locations of the standardized
+folders, including symlink targets. Move supported folders with `lyd pods` from
+the Cockpit Terminal.
+
 ## Safety and compatibility
 
 The existing `lyd firewall` and `lyd tailscale serve` commands remain the configuration interface and metadata source. The UI recognizes the legacy 3-field firewall TSV (`zone`, `port/protocol`, `description`) and the newer 4-field TSV (`zone`, `port`, `protocol`, `description`). GUI-triggered privileged `lyd` calls set `LYD_SERVER_MANAGER=1`; the network-management CLI only accepts that opt-in when running as root. Ordinary root invocations remain rejected, preserving the existing CLI guard.
