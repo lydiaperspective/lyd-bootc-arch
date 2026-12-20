@@ -125,9 +125,12 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
 - **On a disk**: `just install-image <file> <disk size in bytes> [flavor]` writes an image of the
   disk's exact size. Write it to the disk from a live USB with `dd`.
 - **Roll back the OS (all flavors: cachyos, deck, gnome, htpc, kde, server)**: bootc keeps the previous deployment as its rollback deployment; it does not need a separate Btrfs snapshot. The systemd-boot menu is shown for 5 seconds at startup so you can select the previous deployment. Or run `sudo bootc rollback` and reboot to make it the next deployment.
-- **Roll back files**: the disk is btrfs, and `/var/home` is snapshotted at every boot and hourly.
-  `sudo snapper -c home list` shows the snapshots, and their files are in
-  `/var/home/.snapshots/<number>/snapshot/`: copy back what you need.
+- **Personal files**: bootc rollback leaves home directories unchanged. Back up personal files separately.
+  On older installations, existing Snapper snapshots remain on disk. To permanently discard all home
+  snapshots, first check that `sudo snapper list-configs` maps `home` to `/var/home` and review
+  `sudo snapper -c home list`. Before upgrading, run
+  `sudo systemctl mask --now home-snapshots.service snapper-timeline.timer snapper-cleanup.timer`
+  and then `sudo snapper -c home delete-config`. The timers are shared by all Snapper configurations.
 - **Secure Boot must be off**: systemd-boot in the image is unsigned.
 - **First boot**: the console asks for a username and password, then the login screen starts.
   That user can use `sudo` (wheel); root stays locked. On HTPC, the account is automatically
