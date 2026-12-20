@@ -169,7 +169,7 @@ if [[ -n "$pass" ]]; then
     kargs=(--karg "rd.luks.name=$luks_uuid=root")
 fi
 unset pass
-# btrfs: has fs-verity, which composefs uses, and snapshots for /var/home
+# btrfs: has fs-verity, which composefs uses
 mkfs.btrfs -qf -L root "$root_dev"
 
 mount "$root_dev" /mnt

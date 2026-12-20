@@ -89,6 +89,6 @@ could be made to unlock the disk for anyone who boots their own system.
   writes to it afterwards. Instead the installer trims and unmounts at the end, which does the same.
   On an encrypted disk the trim fails (LUKS doesn't pass discards through by default); that's
   ignored.
-- **btrfs**: composefs needs fs-verity, and `/var/home` snapshots need btrfs.
+- **btrfs**: provides fs-verity for composefs.
 - **The hostname goes in the deployment's own `/etc`** (`/mnt/state/deploy/<id>/etc`), the one
   the system boots with. `/mnt/etc` is never used.
