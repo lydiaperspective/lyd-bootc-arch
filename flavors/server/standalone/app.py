@@ -2,6 +2,7 @@
 
 import grp
 import hmac
+from ipaddress import IPv4Address, IPv4Network
 import json
 import os
 from pathlib import Path
@@ -26,7 +27,6 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
     SESSION_REFRESH_EACH_REQUEST=False,
     MAX_CONTENT_LENGTH=16384,
-    TRUSTED_HOSTS=["localhost", "127.0.0.1"],
 )
 ROOT = Path("/var/lydsrv")
 MOUNTS = ROOT / "Mnt"
@@ -35,6 +35,17 @@ FILESYSTEMS = {"ext4", "btrfs", "xfs", "vfat", "exfat"}
 STORAGE = ["/usr/bin/bash", "/usr/libexec/lyd/storage-management"]
 ACTIVE_SESSIONS = {}
 SESSION_LOCK = Lock()
+LOCAL_NETWORKS = tuple(IPv4Network(network) for network in (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+))
+
+
+def local_ipv4(value):
+    try:
+        address = IPv4Address(value)
+    except ValueError:
+        return False
+    return any(address in network for network in LOCAL_NETWORKS)
 
 
 def signed_in_account():
@@ -100,6 +111,13 @@ def csrf_context():
 
 @app.before_request
 def protect_forms():
+    # Check the socket peer, not request-supplied forwarding headers. A
+    # numeric LAN Host also prevents requests through a rebound DNS name.
+    if not local_ipv4(request.remote_addr):
+        abort(403)
+    host = request.host.partition(":")[0]
+    if host != "localhost" and not local_ipv4(host):
+        abort(400)
     if request.method == "POST":
         token = request.form.get("csrf", "")
         if not token.isascii() or not hmac.compare_digest(token, session.get("csrf", "")) or not token:

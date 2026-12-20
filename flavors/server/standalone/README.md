@@ -7,21 +7,27 @@ storage setup is restricted to the recorded Lyd storage administrator.
 
 ## Try it on the server flavor
 
-The service is installed but disabled by default. On the server:
+The Server image starts the service by default. From another computer
+on the LAN, open `https://<server-lan-ip>:9444/`. Run `ip -4 -brief address`
+on the server if you need to find its address. The default `public`
+Firewalld zone allows TCP 9444 from `10.0.0.0/8`, `172.16.0.0/12`, and
+`192.168.0.0/16`; the application also checks the connection's source
+address.
 
-```sh
-sudo systemctl enable --now lyd-server-manager.service
-```
+The service creates a self-signed TLS certificate in
+`/var/lib/lyd-server-manager/` on first start. It includes the IPv4
+addresses present at that time. Verify the certificate before accepting it
+in your browser, or install a trusted certificate at the configured path.
+If the LAN address changes, use a certificate valid for the new address.
 
-From another computer, forward the loopback listener over SSH:
+An SSH tunnel is still an option:
 
 ```sh
 ssh -N -L 127.0.0.1:9444:127.0.0.1:9444 user@server
 ```
 
-Open `https://127.0.0.1:9444/`. The service creates its own self-signed TLS
-certificate in `/var/lib/lyd-server-manager/` on first start. It does not
-open any Firewalld ports and does not change the existing Cockpit service.
+Then open `https://127.0.0.1:9444/`. The standalone service does not change
+Cockpit's listeners.
 
 ## Storage setup
 
