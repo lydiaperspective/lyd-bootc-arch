@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Compose projects</h1>
+<section class="panel">
+  <p>Projects are stored in private directories under <code>/var/lydsrv/Pods/</code> and run as your signed-in user.</p>
+  <a class="button-link" href="{{ url_for('new_project') }}">New Compose project</a>
+  {% if names %}
+    <ul class="project-list">{% for name in names %}<li><a href="{{ url_for('project', name=name) }}">{{ name }}</a></li>{% endfor %}</ul>
+  {% else %}<p>No saved projects listed.</p>{% endif %}
+</section>
+{% endblock %}

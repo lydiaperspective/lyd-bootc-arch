@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Listening ports</h1>
+<section class="panel">
+  <p>Live sockets reported by the host. A socket does not by itself mean the port is reachable from the network.</p>
+  {% if listeners %}
+    <table>
+      <thead><tr><th scope="col">Protocol</th><th scope="col">State</th><th scope="col">Local address</th></tr></thead>
+      <tbody>{% for protocol, state, address in listeners %}
+        <tr><td>{{ protocol }}</td><td>{{ state }}</td><td><code>{{ address }}</code></td></tr>
+      {% endfor %}</tbody>
+    </table>
+  {% else %}<p>No sockets listed.</p>{% endif %}
+</section>
+{% endblock %}

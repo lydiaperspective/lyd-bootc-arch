@@ -1,12 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 
-pacman -S --noconfirm gunicorn python-flask python-pam
+pacman -S --noconfirm gunicorn python-flask python-pam python-yaml
 
 source_dir=/ctx/flavor/standalone
 app_dir=/usr/lib/lyd/server-manager
 install -Dm0644 "$source_dir/app.py" "$app_dir/app.py"
 install -Dm0644 "$source_dir/create-tls" "$app_dir/create-tls"
+install -Dm0755 "$source_dir/compose-projects" /usr/libexec/lyd/compose-projects
 install -Dm0644 "$source_dir/static/style.css" "$app_dir/static/style.css"
 install -d -m0755 "$app_dir/templates"
 install -m0644 "$source_dir"/templates/*.html "$app_dir/templates/"

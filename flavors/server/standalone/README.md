@@ -47,6 +47,18 @@ directory on the mounted filesystem. Folder placement refuses existing
 data; retain the existing `lyd pods` workflow for its supported migrations.
 `Mnt` itself is the fixed mount root, not a movable folder.
 
-This first standalone version covers sign-in and storage. Compose,
-exposure, hardware, updates, terminal and the other existing Cockpit
-workflows have not been migrated to the standalone application yet.
+## Dashboard and Compose
+
+Sign-in lands on **Overview**, with host uptime, memory and load. The main
+navigation links to **Compose**, **Containers**, **Ports**, and **Storage**.
+Storage setup can be skipped and reopened whenever needed.
+
+Use **Compose → New Compose project** for the guided editor or switch to
+manual YAML for multiple services. Preview literal published ports or
+save under `/var/lydsrv/Pods/<name>/`, with an optional `.env`. Start and
+stop saved projects from their detail pages. **Containers** lists the
+signed-in user's rootless Podman containers. If the user systemd manager
+is unavailable, run `lyd setup server` as that user to enable lingering.
+
+Firewalld and Tailscale editing, hardware, updates, terminal, and the
+remaining Cockpit workflows have not been migrated yet.

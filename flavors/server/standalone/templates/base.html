@@ -16,6 +16,19 @@
       </form>
     {% endif %}
   </header>
+  {% if account %}
+    <nav class="navigation" aria-label="Server Manager">
+      {% for endpoint, label, pages in (
+        ('overview', 'Overview', ('overview',)),
+        ('projects', 'Compose', ('projects', 'new_project', 'project')),
+        ('containers', 'Containers', ('containers',)),
+        ('ports', 'Ports', ('ports',)),
+        ('storage', 'Storage', ('storage', 'setup'))
+      ) %}
+        <a href="{{ url_for(endpoint) }}"{% if request.endpoint in pages %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
   <main>
     {% for category, message in get_flashed_messages(with_categories=true) %}
       <p class="notice {{ category }}" role="status">{{ message }}</p>

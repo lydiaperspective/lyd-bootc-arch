@@ -55,7 +55,7 @@ def private_project(path):
 
 def main():
     if os.geteuid() == 0:
-        raise ValueError("Use a regular Cockpit account to manage rootless projects.")
+        raise ValueError("Use a regular user account to manage rootless projects.")
     command = sys.argv[1] if len(sys.argv) == 2 else ""
     if command == "list":
         projects = sorted(path.name for path in ROOT.iterdir() if NAME.fullmatch(path.name) and private_project(path))
@@ -87,11 +87,15 @@ def main():
             shutil.rmtree(project)
             raise
         print(json.dumps(ports))
-    elif command == "start":
+    elif command in ("show", "start", "stop"):
         if not private_project(project):
             raise ValueError("The project must be a private directory owned by your account.")
+        if command == "show":
+            print(json.dumps(read_definition((project / "compose.yml").read_text())))
+            return
+        action = ["up", "-d"] if command == "start" else ["stop"]
         subprocess.run(
-            ["podman", "--remote=false", "compose", "--project-name", name, "-f", "compose.yml", "up", "-d"],
+            ["podman", "--remote=false", "compose", "--project-name", name, "-f", "compose.yml", *action],
             cwd=project, check=True,
         )
     else:

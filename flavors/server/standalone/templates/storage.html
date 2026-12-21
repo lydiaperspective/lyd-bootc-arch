@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Optional storage setup</h1>
-<p><a href="{{ url_for('overview') }}">Back to storage overview</a></p>
+<p class="actions"><a href="{{ url_for('overview') }}">Skip setup and go to overview</a><a href="{{ url_for('storage') }}">Back to storage</a></p>
 <section class="panel">
   <h2>1. Attach a formatted partition</h2>
   <p>Every mount goes under <code>/var/lydsrv/Mnt/</code>. This never formats a partition or replaces a configured mount.</p>

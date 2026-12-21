@@ -1,12 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="panel">
-  <h1>Lyd storage</h1>
-  <p>Review the standard storage paths or use the optional setup to attach a formatted disk and place empty folders.</p>
-  <a href="{{ url_for('setup') }}">Open optional storage setup</a>
-  <table>
-    <thead><tr><th scope="col">Standard path</th><th scope="col">Current location</th></tr></thead>
-    <tbody>{% for path, target in paths %}<tr><td>{{ path }}</td><td>{{ target }}</td></tr>{% endfor %}</tbody>
-  </table>
-</section>
+<h1>Server overview</h1>
+<p>Signed in to <strong>{{ hostname }}</strong> as {{ account.pw_name }}.</p>
+<div class="cards">
+  <section class="panel"><h2>Uptime</h2><p>{{ uptime_hours }} hours {{ uptime_minutes }} minutes</p></section>
+  <section class="panel"><h2>Memory</h2><p>{{ available_mib }} MiB available of {{ total_mib }} MiB</p></section>
+  <section class="panel"><h2>Load average</h2><p>{{ load }}</p><p>1, 5 and 15 minutes</p></section>
+</div>
+<div class="cards">
+  <section class="panel"><h2>Deploy an application</h2><p>Create a rootless Compose project or manage an existing one.</p><a href="{{ url_for('projects') }}">Open Compose projects</a></section>
+  <section class="panel"><h2>Inspect networking</h2><p>See listening TCP sockets and bound UDP sockets.</p><a href="{{ url_for('ports') }}">View listening ports</a></section>
+  <section class="panel"><h2>Storage</h2><p>Check the standardized folder paths. Disk setup is optional.</p><a href="{{ url_for('storage') }}">View storage</a></section>
+</div>
 {% endblock %}
