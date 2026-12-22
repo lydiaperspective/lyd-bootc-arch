@@ -2,6 +2,13 @@
 {% block content %}
 <h1>{{ name }}</h1>
 <p><a href="{{ url_for('projects') }}">Back to Compose projects</a></p>
+{% if casaos %}
+<section class="panel">
+  <h2>CasaOS / ZimaOS template source</h2>
+  <p>{{ casaos.title }} · {{ casaos.slug }}</p>
+  <code>{{ casaos.url }}</code>
+</section>
+{% endif %}
 <section class="panel">
   <h2>Deployment</h2>
   <p><code>/var/lydsrv/Pods/{{ name }}/compose.yml</code></p>

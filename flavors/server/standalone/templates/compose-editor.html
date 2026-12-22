@@ -5,6 +5,20 @@
 <form method="post" class="panel fields editor">
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
   <input type="hidden" name="mode" value="{{ mode }}">
+  {% if casaos_origin %}
+    <input type="hidden" name="casaos_slug" value="{{ casaos_origin.slug }}">
+    <input type="hidden" name="casaos_title" value="{{ casaos_origin.title }}">
+    <input type="hidden" name="casaos_url" value="{{ casaos_origin.url }}">
+    <input type="hidden" name="casaos_revision" value="{{ casaos_origin.revision }}">
+    <input type="hidden" name="casaos_description" value="{{ casaos.description }}">
+    <input type="hidden" name="casaos_category" value="{{ casaos.category }}">
+    <section class="notice">
+      <h2>Imported from CasaOS / ZimaOS App Store</h2>
+      <p>{{ casaos.name }} · {{ casaos.category }} · {{ casaos_origin.slug }}</p>
+      {% if casaos.description %}<p>{{ casaos.description }}</p>{% endif %}
+      <p>Source <code>{{ casaos_origin.url }}</code>, pinned to {{ casaos_origin.revision[:12] }}. Review the YAML and every requested device, host-network, privilege, port, and filesystem access.</p>
+    </section>
+  {% endif %}
   <label>Project name <input name="name" placeholder="media-server" value="{{ fields.get('name', '') }}"
     pattern="[a-z0-9][a-z0-9_\-]{0,62}" maxlength="63" required></label>
   <fieldset{% if mode == 'manual' %} hidden{% endif %}>

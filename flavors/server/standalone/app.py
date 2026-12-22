@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import secrets
 import socket
 import subprocess
@@ -37,6 +38,8 @@ FILESYSTEMS = {"ext4", "btrfs", "xfs", "vfat", "exfat"}
 STORAGE = ["/usr/bin/bash", "/usr/libexec/lyd/storage-management"]
 COMPOSE = "/usr/libexec/lyd/compose-projects"
 COMMAND_ERRORS = (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired)
+CASAOS_CACHE = {"until": 0.0, "data": None}
+CASAOS_LOCK = Lock()
 ACTIVE_SESSIONS = {}
 SESSION_LOCK = Lock()
 LOCAL_NETWORKS = tuple(IPv4Network(network) for network in (
@@ -210,8 +213,77 @@ def ports():
 
 def compose(operation, data=None):
     runtime_operation = operation in ("start", "stop")
+    timeout = 180 if runtime_operation else 30 if operation in ("catalog", "import-casaos") else 15
     return command([COMPOSE, operation], account=g.account, user_manager=runtime_operation,
-                   timeout=180 if runtime_operation else 15, stdin=json.dumps(data or {}))
+                   timeout=timeout, stdin=json.dumps(data or {}))
+
+
+def casaos_catalog(account):
+    now = monotonic()
+    with CASAOS_LOCK:
+        if CASAOS_CACHE["data"] is not None and CASAOS_CACHE["until"] > now:
+            return CASAOS_CACHE["data"]
+        data = json.loads(command([COMPOSE, "catalog"], account=account, timeout=30))
+        CASAOS_CACHE.update(data=data, until=now + 900)
+        return data
+
+
+@app.get("/catalog")
+def catalog():
+    if not g.account:
+        return redirect(url_for("login"))
+    query = request.args.get("q", "").strip()[:100].casefold()
+    try:
+        catalog_data = casaos_catalog(g.account)
+        apps = [name for name in catalog_data["apps"] if query in name.casefold()]
+        error = ""
+    except COMMAND_ERRORS as exception:
+        apps, catalog_data, error = [], {"revision": ""}, str(exception)
+    return render_template("catalog.html", apps=apps, revision=catalog_data["revision"], query=query,
+                           catalog_error=error, count=len(apps))
+
+
+@app.get("/catalog/<slug>")
+def catalog_detail(slug):
+    if not g.account:
+        return redirect(url_for("login"))
+    try:
+        revision = request.args.get("revision", "")
+        item = json.loads(compose("import-casaos", {"slug": slug, "revision": revision}))
+    except COMMAND_ERRORS as error:
+        flash(str(error), "error")
+        return redirect(url_for("catalog"), code=303)
+    return render_template("casaos-detail.html", item=item, revision=revision)
+
+
+@app.post("/catalog/import")
+def import_catalog_app():
+    if not g.account:
+        abort(403)
+    slug = request.form.get("slug", "")
+    revision = request.form.get("revision", "")
+    try:
+        imported = json.loads(compose("import-casaos", {"slug": slug, "revision": revision}))
+    except COMMAND_ERRORS as error:
+        flash(str(error), "error")
+        return redirect(url_for("catalog"), code=303)
+    metadata = {
+        "slug": imported["slug"], "title": imported["name"],
+        "url": f"https://github.com/IceWhaleTech/CasaOS-AppStore/tree/{revision}/Apps/{slug}",
+        "revision": revision,
+    }
+    fields = {"name": slugify_store_name(slug), "source": imported["source"], "env": imported["env"],
+              "casaos_slug": metadata["slug"], "casaos_title": metadata["title"],
+              "casaos_url": metadata["url"], "casaos_revision": metadata["revision"],
+              "casaos_description": imported.get("description", ""),
+              "casaos_category": imported.get("category", "")}
+    return render_template("compose-editor.html", fields=fields, mode="manual", preview=imported["ports"],
+                           casaos=imported, casaos_origin=metadata)
+
+
+def slugify_store_name(value):
+    slug = re.sub(r"[^a-z0-9_-]+", "-", value.lower()).strip("-_")[:63]
+    return slug or "app"
 
 
 @app.get("/containers")
@@ -261,6 +333,11 @@ def new_project():
     fields = request.form.to_dict()
     mode = "manual" if fields.get("mode") == "manual" else "guided"
     preview = None
+    casaos = {"name": fields.get("casaos_title", ""), "description": fields.get("casaos_description", ""),
+              "category": fields.get("casaos_category", ""), "website": fields.get("casaos_website", "")}
+    casaos_origin = {"slug": fields.get("casaos_slug", ""), "title": casaos["name"],
+                     "url": fields.get("casaos_url", ""), "revision": fields.get("casaos_revision", "")}
+    imported = bool(casaos_origin["slug"])
     if request.method == "POST":
         try:
             action = fields.get("action")
@@ -273,6 +350,8 @@ def new_project():
             elif action in ("preview", "save"):
                 source = fields.get("source", "") if mode == "manual" else guided_yaml(fields)
                 data = {"source": source, "env": fields.get("env", ""), "name": fields.get("name", "")}
+                if imported:
+                    data["casaos"] = casaos_origin
                 if action == "preview":
                     preview = json.loads(compose("preview", data))
                 else:
@@ -283,7 +362,8 @@ def new_project():
                 abort(400)
         except COMMAND_ERRORS as error:
             flash(str(error), "error")
-    return render_template("compose-editor.html", fields=fields, mode=mode, preview=preview)
+    return render_template("compose-editor.html", fields=fields, mode=mode, preview=preview,
+                           casaos=casaos if imported else None, casaos_origin=casaos_origin if imported else None)
 
 
 @app.get("/compose/project/<name>")
@@ -291,11 +371,11 @@ def project(name):
     if not g.account:
         return redirect(url_for("login"))
     try:
-        published = json.loads(compose("show", {"name": name}))
+        details = json.loads(compose("show", {"name": name}))
     except COMMAND_ERRORS as error:
         flash(str(error), "error")
         return redirect(url_for("projects"))
-    return render_template("project.html", name=name, ports=published)
+    return render_template("project.html", name=name, ports=details["ports"], casaos=details.get("casaos"))
 
 
 @app.post("/compose/project/<name>")
@@ -363,7 +443,10 @@ def apply_storage(operation):
                 "yes" if "writable" in request.form else "no"]
         command_account = None
     elif operation == "link":
-        args = ["setup-folder", request.form.get("folder", ""), request.form.get("mount", "")]
+        folder = request.form.get("folder", "")
+        if folder == "__custom__":
+            folder = request.form.get("custom_name", "")
+        args = ["setup-folder", folder, request.form.get("mount", ""), request.form.get("subfolder", "")]
         command_account = account
     else:
         abort(404)

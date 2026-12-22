@@ -260,30 +260,62 @@ setup_mount() (
 # populated folders stay under the existing, interactive lyd pods move flow.
 setup_folder() {
   need_user
-  [[ $# -eq 2 && "$(id -un)" == "$(cat /var/lib/lyd/admin-user)" ]] || die "Sign in as the recorded Lyd storage administrator."
-  local folder="$1" name="$2" source="/var/lydsrv/$1" mount_root destination
-  case "$folder" in Backups|Config|Fileshare|Media|Pictures|Pods|Storage) ;; *) die "Unknown standardized folder." ;; esac
+  [[ ( $# == 2 || $# == 3 ) && "$(id -un)" == "$(cat /var/lib/lyd/admin-user)" ]] ||
+    die "Sign in as the recorded Lyd storage administrator."
+  local folder="$1" name="$2" relative="${3:-}" source="/var/lydsrv/$1" mount_root parent destination component existing_target="" link_tmp
+  [[ "$folder" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ && "$folder" != Mnt && "$folder" != Pods ]] ||
+    die "Invalid folder name. Mnt and Pods are reserved."
   mount_root="$(drive_target "$name")"
   [[ "$(realpath -e -- "$mount_root")" == "$mount_root" ]] &&
+    mountpoint -q "$mount_root" &&
     findmnt -n -M "$mount_root" -t ext4,btrfs,xfs,vfat,exfat >/dev/null ||
     die "Choose an active filesystem mounted under /var/lydsrv/Mnt."
-  destination="$mount_root/$folder"
-  if [[ -L "$source" && "$(readlink -- "$source")" == "$destination" && -d "$destination" ]]; then
-    printf '%s is already linked to %s.\n' "$source" "$destination"
-    return
+
+  parent="$mount_root"
+  if [[ -n "$relative" ]]; then
+    [[ "$relative" != /* && "$relative" != */ && "$relative" != *//* ]] || die "Subfolder must be a relative path."
+    IFS=/ read -r -a components <<< "$relative"
+    for component in "${components[@]}"; do
+      [[ "$component" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ && "$component" != . && "$component" != .. ]] ||
+        die "Subfolder contains an invalid path component."
+      parent="$parent/$component"
+    done
   fi
-  [[ -d "$source" && ! -L "$source" ]] || die "The standard path is missing or already linked."
-  mkdir -m 2775 -- "$destination" || die "Could not create $destination. Check mount permissions and choose an unused location."
-  if ! rmdir -- "$source"; then
+  [[ "$(realpath -m -- "$parent")" == "$parent" && "$parent" == "$mount_root"* ]] ||
+    die "Subfolder resolves outside the selected mount."
+  mkdir -p -m 2775 -- "$parent" || die "Could not create the destination subfolder. Check mount permissions."
+  destination="$parent/$folder"
+
+  if [[ -L "$source" ]]; then
+    [[ -d "$source" ]] || die "The existing folder link is broken. Repair it before continuing."
+    existing_target="$(realpath -e -- "$source")" || die "Could not resolve the existing folder link."
+    [[ "$existing_target" != "$destination" ]] || { printf '%s already points to %s.\n' "$source" "$destination"; return; }
+    [[ "$existing_target" == /var/lydsrv/Mnt/* ]] || die "The existing link is not under /var/lydsrv/Mnt. Repair it manually."
+  elif [[ -d "$source" ]]; then
+    [[ -z "$(find "$source" -mindepth 1 -maxdepth 1 -print -quit)" ]] ||
+      die "The standard folder contains data. Use lyd pods to move it without losing data."
+  elif [[ -e "$source" ]]; then
+    die "The standard path exists and is not a directory."
+  fi
+  [[ ! -e "$destination" && ! -L "$destination" ]] || die "The destination folder already exists."
+
+  mkdir -m 2775 -- "$destination" || die "Could not create $destination. Check mount permissions."
+  link_tmp="${source}.lyd-link-$$"
+  if ! ln -s -- "$destination" "$link_tmp"; then
     rmdir -- "$destination" || true
-    die "The source must be an empty directory. Use lyd pods to move existing data."
+    die "Could not stage a standard folder link."
   fi
-  if ! ln -sT -- "$destination" "$source"; then
-    mkdir -m 2775 -- "$source" || true
+  if [[ -d "$source" && ! -L "$source" ]] && ! rmdir -- "$source"; then
+    rm -f -- "$link_tmp"; rmdir -- "$destination" || true
+    die "The standard folder became populated. Existing data was not moved."
+  fi
+  if ! mv -Tf -- "$link_tmp" "$source"; then
+    rm -f -- "$link_tmp"
+    [[ -e "$source" || -L "$source" ]] || { [[ -z "$existing_target" ]] && mkdir -m 2775 -- "$source" || ln -s -- "$existing_target" "$source"; }
     rmdir -- "$destination" || true
-    die "Could not link $source; check the standard path before retrying."
+    die "Could not atomically switch the standard path."
   fi
-  printf 'Linked %s to %s.\n' "$source" "$destination"
+  printf 'Linked %s to %s. Existing data was left at its previous location.\n' "$source" "$destination"
 }
 
 drive_list() {
@@ -555,6 +587,7 @@ Usage:
   lyd drives umount <name>
   lyd drives rm <name>
   lyd pods <folder> mv <absolute-path>
+  Lyd storage setup can link empty standard or custom folders to mounted disks under /var/lydsrv/Mnt.
 
 Drive mounts are managed below /var/lydsrv/Mnt/<name>.
 Standardized folders: Media, Pictures, Backups, Storage, Config, Fileshare.

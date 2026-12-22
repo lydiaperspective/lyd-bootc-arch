@@ -50,8 +50,22 @@ data; retain the existing `lyd pods` workflow for its supported migrations.
 ## Dashboard and Compose
 
 Sign-in lands on **Overview**, with host uptime, memory and load. The main
-navigation links to **Compose**, **Containers**, **Ports**, and **Storage**.
-Storage setup can be skipped and reopened whenever needed.
+navigation links to **Compose**, **CasaOS Catalog**, **Containers**, **Ports**,
+and **Storage**. Storage setup can be skipped and reopened whenever needed.
+
+**Storage customization** lets you link an empty standard folder beneath a
+mounted disk, choose a relative subfolder, retarget an existing standard link
+without moving its old data, or create an additional custom path under
+`/var/lydsrv/`. Filesystems themselves always mount directly under
+`/var/lydsrv/Mnt/<name>/`. `Mnt` and `Pods` are reserved paths. Use
+`lyd pods` to move existing data safely.
+
+**CasaOS Catalog** browses the IceWhaleTech CasaOS/ZimaOS App Store. A
+selected template is fetched at the catalog's pinned Git revision and its
+`/DATA` bind mounts are translated to `/var/lydsrv` paths. Review and edit
+the third-party YAML, ports, privileges, mounts, and `.env` values before
+saving a project. Saving records its source revision but does not start the
+container, publish firewall rules, or change existing deployments.
 
 Use **Compose → New Compose project** for the guided editor or switch to
 manual YAML for multiple services. Preview literal published ports or
