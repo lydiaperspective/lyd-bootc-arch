@@ -2,7 +2,7 @@
 # copying them into the final image. Only the chosen flavor's folder is included, as /flavor.
 FROM scratch AS ctx
 ARG FLAVOR
-COPY build.sh settings.env /
+COPY build.sh settings.env cosign.pub cosign-policy.sh /
 COPY base /base
 COPY flavors/${FLAVOR} /flavor
 COPY apps /apps
@@ -17,11 +17,24 @@ FROM quay.io/archlinux/archlinux:latest AS bootc-builder
 
 RUN pacman -Syu --noconfirm make git rust go-md2man ostree glibc pkgconf
 
-# Built on disk, not in a tmpfs /tmp: the build is several GB, more than half the build
-# server's RAM (the linker died with a bus error). This stage is thrown away anyway.
-RUN git clone --depth 1 https://github.com/bootc-dev/bootc.git /build/bootc && \
-    make -C /build/bootc bin install install-ostree-hooks DESTDIR=/output \
-        CARGO_OPTIONS="--no-default-features --features install-to-disk"
+# The newest release (vX.Y.Z tag), not main: released code, and the version it reports is exact.
+# Compiling takes about 14 minutes, so the result is kept in a build cache (/cache, on the build
+# machine's disk, never in an image) and reused until a new release is out, or until it no longer
+# starts with the current libraries (bootc --version fails). GitHub's runners start empty.
+RUN --mount=type=cache,id=lyd-bootc,sharing=locked,dst=/cache \
+    tag=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/bootc-dev/bootc.git 'v*' | \
+        grep -oE 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 | cut -d/ -f3) && \
+    { [ -n "$tag" ] || { echo "Could not look up bootc's newest release" >&2; exit 1; }; } && \
+    if "/cache/$tag/usr/bin/bootc" --version 2>/dev/null; then \
+        echo "bootc $tag from the build cache"; \
+    else \
+        echo "bootc $tag: compiling" && rm -rf /cache/new && \
+        git clone --depth 1 --branch "$tag" https://github.com/bootc-dev/bootc.git /build/bootc && \
+        make -C /build/bootc bin install install-ostree-hooks DESTDIR=/cache/new \
+            CARGO_OPTIONS="--no-default-features --features install-to-disk" && \
+        mv /cache/new "/cache/$tag"; \
+    fi && \
+    cp -a "/cache/$tag" /output
 
 # Build the Cockpit bootc UI only for the server flavor. This is a static Cockpit
 # module; Node/npm and the build toolchain stay in this throwaway stage.

@@ -46,6 +46,7 @@ pacman -S --noconfirm --needed \
     phonon-qt6-vlc \
     plasma-browser-integration \
     plasma-desktop \
+    plasma-workspace-wallpapers \
     plasma-firewall \
     plasma-login-manager \
     plasma-nm \

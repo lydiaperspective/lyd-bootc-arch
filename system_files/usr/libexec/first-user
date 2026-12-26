@@ -19,35 +19,54 @@ configure_htpc_autologin() {
     mv -f "$tmp" /etc/plasmalogin.conf.d/20-htpc-autologin.conf
 }
 
-if awk -F: '$3 >= 1000 && $3 < 60000 { found = 1 } END { exit !found }' /etc/passwd; then
+# Only resume a password prompt for an account this setup was creating.
+pending=/var/lib/lyd-first-user.pending
+name=""
+if [[ -f $pending ]]; then
+    read -r name < "$pending" || exit 1
+    [[ "$name" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || exit 1
+    if ! id "$name" >/dev/null 2>&1; then
+        name=""
+    elif [[ $(getent shadow "$name" | cut -d: -f2) != '!' ]]; then
+        rm -f "$pending"
+        name=""
+    fi
+fi
+if [[ -z $name ]] && awk -F: '$3 >= 1000 && $3 < 60000 { found = 1 } END { exit !found }' /etc/passwd; then
     configure_htpc_autologin
     exit 0
 fi
 
 clear
-echo "Welcome. No user account exists yet, so let's create one."
-echo "It gets admin rights through sudo (wheel group). Root stays locked."
-echo
+if [[ -z $name ]]; then
+    echo "Welcome. No user account exists yet, so let's create one."
+    echo "It gets admin rights through sudo (wheel group). Root stays locked."
+    echo
 
-while true; do
-    read -rp "Username: " name
-    if [[ ! "$name" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
-        echo "Use lowercase letters, digits, - or _, starting with a letter."
-        continue
-    fi
-    if getent passwd "$name" >/dev/null; then
-        echo "That name is already taken."
-        continue
-    fi
-    break
-done
-
-useradd -m -G wheel "$name"
+    while true; do
+        read -rp "Username: " name || exit 1
+        if [[ ! "$name" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+            echo "Use lowercase letters, digits, - or _, starting with a letter."
+            continue
+        fi
+        if getent passwd "$name" >/dev/null || getent group "$name" >/dev/null; then
+            echo "That name is already taken."
+            continue
+        fi
+        echo "$name" > "$pending" || exit 1
+        if useradd -m -G wheel "$name"; then break; fi
+        rm -f "$pending"
+        echo "Could not create that user. Try another name."
+    done
+else
+    echo "Finish setting the password for $name."
+fi
 
 # passwd asks twice and repeats until it succeeds
 until passwd "$name"; do
     echo "Try again."
 done
+rm -f "$pending"
 
 configure_htpc_autologin
 

@@ -3,7 +3,7 @@
 An Arch Linux [bootc](https://github.com/bootc-dev/bootc) image: the whole OS is built as a
 container image from a few small scripts, and a machine updates by pulling the next build
 (`bootc upgrade`). Based on the [bootcrew](https://github.com/bootcrew/mono) Arch image: bootc
-built from git, a dracut initramfs, and the composefs backend with systemd-boot.
+built from the latest stable release tag, a dracut initramfs, and the composefs backend with systemd-boot.
 
 One base, several flavors. Each flavor adds its own desktop and apps:
 
@@ -141,7 +141,7 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
   `/var/lydsrv`.
 
 `.github/workflows/build.yml` builds every flavor daily (the list is in its `matrix`), pushes them
-to ghcr.io and, once a signing key is set up (below), signs them with cosign. `cosign.pub` is the
+to ghcr.io and verifies the Cosign signature before advancing `latest`. `cosign.pub` is the
 public key:
 
 ```shell
@@ -150,6 +150,19 @@ cosign verify --key cosign.pub ghcr.io/lydiaperspective/lyd-bootc-arch-kde:lates
 
 To set up signing, run `cosign generate-key-pair` (no password), commit your `cosign.pub` and put the
 private key in the `SIGNING_SECRET` repository secret.
+
+Local publishing with `just push` requires Cosign 2.6.3, skopeo, registry login and a matching
+ignored `cosign.key`. Signing logs the image digest in Rekor. Keep the private key off the ISO.
+New installs check the signature before partitioning and track the signed repository.
+On upgrades, review any local `/etc/containers/policy.json` override before relying on the
+image policy under `/usr/share/containers`. The first upgrade uses the previous OS policy.
+
+Image service links now live in `/usr/lib/systemd`. Check existing overrides with
+`systemd-delta`. Use `systemctl mask --now UNIT` for services you want to keep off.
+An earlier local disable may need a mask before upgrading.
+
+Run `bootfetch` or `fastfetch` to identify the deployment. Distrobox is in the common base.
+The bootc compilation cache lives on the build host. Fresh CI runners start cold.
 
 ## Credits
 
