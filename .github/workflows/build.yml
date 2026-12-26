@@ -53,6 +53,13 @@ jobs:
         run: |
           just check
 
+      - name: Check Server Manager syntax
+        if: matrix.flavor == 'server'
+        run: |
+          node --check flavors/server/cockpit-lyd-server/index.js
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP}/lyd-pycache" python3 -m py_compile \
+            flavors/server/standalone/app.py flavors/server/standalone/compose-projects
+
       - name: Image Name
         id: image-name
         run: |

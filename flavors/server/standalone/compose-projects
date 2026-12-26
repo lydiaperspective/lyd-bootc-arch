@@ -1,0 +1,293 @@
+#!/usr/bin/python
+"""Create and start Compose projects in the signed-in user's Podman context."""
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+import yaml
+
+
+ROOT = Path("/var/lydsrv/Pods")
+NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
+
+
+def read_definition(source):
+    document = yaml.safe_load(source)
+    if not isinstance(document, dict) or not isinstance(document.get("services"), dict) or not document["services"]:
+        raise ValueError("Compose YAML must define at least one service.")
+
+    ports = set()
+    for service in document["services"].values():
+        if not isinstance(service, dict) or not isinstance(service.get("ports", []), list):
+            raise ValueError("Each service must be a mapping, and its ports must be a list.")
+        for entry in service.get("ports", []):
+            if isinstance(entry, dict):
+                published = str(entry.get("published", ""))
+                protocol = entry.get("protocol", "tcp")
+            elif isinstance(entry, str):
+                binding, _, protocol = entry.partition("/")
+                parts = binding.rsplit(":", 2)
+                published = parts[-2] if len(parts) > 1 else ""
+                protocol = protocol or "tcp"
+            else:
+                continue
+            if re.fullmatch(r"[0-9]{1,5}", published) and 0 < int(published) <= 65535 and protocol in ("tcp", "udp"):
+                ports.add((int(published), protocol))
+    return [{"port": port, "protocol": protocol} for port, protocol in sorted(ports)]
+
+
+def private_project(path):
+    try:
+        return (
+            not path.is_symlink() and path.is_dir()
+            and path.stat().st_uid == os.geteuid()
+            and not path.stat().st_mode & 0o077
+            and (path / "compose.yml").is_file()
+        )
+    except FileNotFoundError:
+        return False
+
+
+STORE_TREE_URL = "https://api.github.com/repos/IceWhaleTech/CasaOS-AppStore/git/trees/main?recursive=1"
+STORE_RAW_BASE = "https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore"
+STORE_APP = re.compile(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,80}")
+
+
+def fetch_url(url, limit):
+    if not url.startswith(("https://api.github.com/repos/IceWhaleTech/CasaOS-AppStore/",
+                           "https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/")):
+        raise ValueError("Unapproved app catalog URL.")
+    try:
+        with urlopen(Request(url, headers={"User-Agent": "Lyd-Server-Manager/1", "Accept": "application/vnd.github+json"}), timeout=8) as response:
+            if response.status != 200:
+                raise ValueError(f"CasaOS catalog request failed with HTTP {response.status}.")
+            body = response.read(limit + 1)
+    except (HTTPError, URLError, TimeoutError) as error:
+        raise ValueError(f"CasaOS catalog is currently unavailable: {error.reason if isinstance(error, URLError) else error}")
+    if len(body) > limit:
+        raise ValueError("CasaOS catalog response exceeded the size limit.")
+    return body
+
+
+def catalog_tree():
+    response = json.loads(fetch_url(STORE_TREE_URL, 5 * 1024 * 1024))
+    if response.get("truncated"):
+        raise ValueError("CasaOS catalog listing was truncated upstream; try again later.")
+    revision = response.get("sha", "")
+    if not re.fullmatch(r"[A-Fa-f0-9]{40}", revision):
+        raise ValueError("CasaOS catalog returned an invalid revision.")
+    apps = sorted({match.group(1) for item in response.get("tree", [])
+                   if (match := re.fullmatch(r"Apps/([A-Za-z0-9][A-Za-z0-9._ -]{0,80})/docker-compose\.yml", item.get("path", "")))})
+    return revision, apps
+
+
+def localized(value):
+    if isinstance(value, dict):
+        return value.get("en_US") or value.get("en_GB") or next(iter(value.values()), "")
+    return value if isinstance(value, str) else ""
+
+
+def compose_env_quote(value):
+    value = str(value)
+    if "\n" in value or "\r" in value:
+        raise ValueError("CasaOS Compose defaults cannot contain newlines.")
+    if any(char.isspace() or char in '#"\\' for char in value):
+        return json.dumps(value)
+    return value
+
+
+def casaos_volume(source, slug):
+    if not isinstance(source, str):
+        return source
+    source = source.replace("${AppID}", slug).replace("$AppID", slug).replace("${APPID}", slug).replace("$APPID", slug)
+    parts = source.split(":")
+    host = parts[0]
+    if host != "/DATA" and not host.startswith("/DATA/"):
+        return source
+    path_parts = host.split("/")
+    if any(part in (".", "..") for part in path_parts):
+        raise ValueError("CasaOS template contains a traversal path in a volume mount.")
+    mappings = {
+        "/DATA/Media": "/var/lydsrv/Media",
+        "/DATA/Pictures": "/var/lydsrv/Pictures",
+        "/DATA/Backups": "/var/lydsrv/Backups",
+        "/DATA/Fileshare": "/var/lydsrv/Fileshare",
+        "/DATA/Downloads": "/var/lydsrv/Fileshare/Downloads",
+        "/DATA/Storage": "/var/lydsrv/Storage",
+    }
+    for prefix, destination in sorted(mappings.items(), key=lambda item: len(item[0]), reverse=True):
+        if host == prefix or host.startswith(prefix + "/"):
+            host = destination + host[len(prefix):]
+            break
+    else:
+        appdata = "/DATA/AppData"
+        if host == appdata or host.startswith(appdata + "/"):
+            tail = host[len(appdata):].lstrip("/").split("/")
+            if tail and tail[0] == slug:
+                tail = tail[1:]
+            host = "/var/lydsrv/Config/" + slug + ("/" + "/".join(tail) if tail else "")
+        else:
+            host = "/var/lydsrv/Storage/Apps/" + slug + host[len("/DATA"):]
+    parts[0] = host
+    return ":".join(parts)
+
+
+def import_casaos(request):
+    slug = request.get("slug", "")
+    revision = request.get("revision", "")
+    if not STORE_APP.fullmatch(slug) or not re.fullmatch(r"[A-Fa-f0-9]{40}", revision):
+        raise ValueError("Invalid CasaOS catalog item.")
+    raw_url = f"{STORE_RAW_BASE}/{revision}/Apps/{quote(slug)}/docker-compose.yml"
+    source = fetch_url(raw_url, 512 * 1024).decode("utf-8")
+    document = yaml.safe_load(source)
+    if not isinstance(document, dict) or not isinstance(document.get("services"), dict) or not document["services"]:
+        raise ValueError("This CasaOS app does not contain a supported Compose service definition.")
+    details = document.pop("x-casaos", {})
+    if not isinstance(details, dict):
+        details = {}
+    project = re.sub(r"[^a-z0-9_-]+", "-", slug.lower()).strip("-_")[:63]
+    for service in document["services"].values():
+        if not isinstance(service, dict):
+            raise ValueError("CasaOS app contains an invalid service definition.")
+        service.pop("x-casaos", None)
+        service.pop("container_name", None)
+        volumes = service.get("volumes", [])
+        if isinstance(volumes, list):
+            for index, volume in enumerate(volumes):
+                if isinstance(volume, str):
+                    service["volumes"][index] = casaos_volume(volume, project)
+                elif isinstance(volume, dict) and volume.get("type") == "bind":
+                    volume["source"] = casaos_volume(volume.get("source", ""), project)
+    document["name"] = project
+    converted = yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+    variables = re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(?::-|-)([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)", converted)
+    env_names = sorted({name or short for name, _, short in variables if name or short})
+    defaults = {"PUID": str(os.getuid()), "PGID": str(os.getgid()), "TZ": "UTC", "AppID": project, "APPID": project}
+    defaults_from_compose = {name: fallback for name, fallback, _ in variables
+                             if name and fallback is not None and "\n" not in fallback and "\r" not in fallback}
+    defaults.update(defaults_from_compose)
+    defaults.update(PUID=str(os.getuid()), PGID=str(os.getgid()))
+    env = "".join(f"{name}={compose_env_quote(defaults.get(name, ''))}\n" for name in env_names)
+    warnings = []
+    if any(service.get("privileged") for service in document["services"].values()):
+        warnings.append("This app requests a privileged container. Review it before saving or starting.")
+    if any(service.get("network_mode") == "host" for service in document["services"].values()):
+        warnings.append("This app requests host networking. Review its network exposure before starting.")
+    if any(service.get("devices") for service in document["services"].values()):
+        warnings.append("This app requests host devices. Confirm each device exists and is needed.")
+    if any(service.get("cap_add") for service in document["services"].values()):
+        warnings.append("This app requests additional Linux capabilities. Review them before starting.")
+    if any("/" in str(volume).split(":", 1)[0] for service in document["services"].values() for volume in service.get("volumes", [])):
+        warnings.append("Review host bind mounts and confirm they point to the intended /var/lydsrv folders.")
+    return {
+        "name": localized(details.get("title")) or slug,
+        "slug": slug,
+        "category": details.get("category", "Other"),
+        "description": localized(details.get("description")),
+        "website": details.get("website", ""),
+        "repo": details.get("repo", ""),
+        "source": converted,
+        "env": env,
+        "ports": read_definition(converted),
+        "warnings": warnings,
+    }
+
+
+def main():
+    if os.geteuid() == 0:
+        raise ValueError("Use a regular user account to manage rootless projects.")
+    command = sys.argv[1] if len(sys.argv) == 2 else ""
+    if command == "list":
+        projects = sorted(path.name for path in ROOT.iterdir() if NAME.fullmatch(path.name) and private_project(path))
+        print(json.dumps(projects))
+        return
+    if command == "catalog":
+        revision, apps = catalog_tree()
+        print(json.dumps({"revision": revision, "apps": apps}))
+        return
+    request = json.load(sys.stdin) if not sys.stdin.isatty() else {}
+    if command == "import-casaos":
+        print(json.dumps(import_casaos(request)))
+        return
+    if command == "preview":
+        print(json.dumps(read_definition(request["source"])))
+        return
+    name = request["name"]
+    if not NAME.fullmatch(name):
+        raise ValueError("Use a lowercase project name with letters, numbers, hyphens or underscores.")
+    project = ROOT / name
+
+    if command == "save":
+        source = request["source"]
+        ports = read_definition(source)
+        project.mkdir(mode=0o700)
+        try:
+            if request.get("env"):
+                with (project / ".env").open("x") as file:
+                    file.write(request["env"])
+            pending = project / ".compose.yml.tmp"
+            with pending.open("x") as file:
+                file.write(source)
+            pending.rename(project / "compose.yml")
+            origin = request.get("casaos")
+            if origin:
+                if (not isinstance(origin, dict)
+                        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,80}", origin.get("slug", ""))
+                        or not re.fullmatch(r"[A-Fa-f0-9]{40}", origin.get("revision", ""))):
+                    raise ValueError("Invalid CasaOS catalog attribution.")
+                slug = origin["slug"]
+                metadata = {
+                    "slug": slug,
+                    "title": str(origin.get("title", ""))[:160],
+                    "url": f"https://github.com/IceWhaleTech/CasaOS-AppStore/tree/{origin['revision']}/Apps/{slug}",
+                    "revision": origin["revision"],
+                }
+                with (project / ".casaos-source.json").open("x") as file:
+                    json.dump(metadata, file)
+        except (OSError, ValueError):
+            shutil.rmtree(project)
+            raise
+        print(json.dumps(ports))
+    elif command in ("show", "start", "stop"):
+        if not private_project(project):
+            raise ValueError("The project must be a private directory owned by your account.")
+        if command == "show":
+            source = (project / "compose.yml").read_text()
+            attribution = None
+            origin_file = project / ".casaos-source.json"
+            if origin_file.is_file() and not origin_file.is_symlink():
+                try:
+                    attribution = json.loads(origin_file.read_text())
+                except (OSError, ValueError):
+                    attribution = None
+            print(json.dumps({"ports": read_definition(source), "casaos": attribution}))
+            return
+        action = ["up", "-d"] if command == "start" else ["stop"]
+        subprocess.run(
+            ["podman", "--remote=false", "compose", "--project-name", name, "-f", "compose.yml", *action],
+            cwd=project, check=True,
+        )
+    else:
+        raise ValueError("Unknown Compose operation.")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        main()
+    except FileExistsError:
+        sys.exit("A project with this name already exists. Choose another name.")
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        location = f" on line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        sys.exit(f"Invalid Compose YAML{location}.")
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

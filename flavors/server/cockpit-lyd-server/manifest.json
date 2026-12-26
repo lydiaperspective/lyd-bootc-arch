@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "lyd-server",
+  "requires": {
+    "cockpit": "260"
+  },
+  "menu": {
+    "index": {
+      "label": "Server Manager",
+      "order": 60,
+      "path": "index.html"
+    }
+  }
+}

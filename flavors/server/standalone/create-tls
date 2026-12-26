@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+state=/var/lib/lyd-server-manager
+key="$state/localhost.key"
+certificate="$state/localhost.crt"
+if [[ -s "$key" && -s "$certificate" ]]; then
+    exit 0
+fi
+
+staging="$(mktemp -d "$state/.tls.XXXXXX")"
+trap 'rm -rf -- "$staging"' EXIT
+addresses="$(ip -j -4 address show scope global | jq -r '.[].addr_info[].local' | sort -u)"
+names='DNS:localhost,IP:127.0.0.1'
+while IFS= read -r address; do
+    [[ -z "$address" ]] || names+=",IP:$address"
+done <<< "$addresses"
+openssl req -x509 -newkey rsa:3072 -noenc -days 3650 \
+    -subj '/CN=localhost' -addext "subjectAltName=$names" \
+    -keyout "$staging/key" -out "$staging/certificate"
+install -m 0600 "$staging/key" "$key"
+install -m 0644 "$staging/certificate" "$certificate"
