@@ -10,7 +10,6 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 - `kde`: minimal, hand-picked Plasma with Plasma Login Manager
 - `htpc`: Plasma Bigscreen for a TV-first, remote-friendly interface, with Kodi, Jellyfin Desktop
   and VLC. Includes Plasma Keyboard for on-screen text entry using a controller.
-- `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
 - `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an x86-64-v3 CPU
   and a GTX 1060. Needs UEFI boot.
   Includes FUSE 2, CUDA 12.9 runtime libraries and cuDNN 9.10.2 for Autochart on Linux.
@@ -110,8 +109,8 @@ Drive and Podman storage commands are available on every flavor; all images incl
 Needs `just` and `podman`. The disk image steps use `sudo`.
 
 ```shell
-just build            # the default flavor from settings.env, or: just build gnome
-just disk-image       # install it to bootable.img (or: just disk-image gnome)
+just build            # the default flavor from settings.env, or: just build cachyos
+just disk-image       # install it to bootable.img (or: just disk-image cachyos)
 just run-vm           # boot it with systemd-vmspawn (UEFI), or: just qcow2 for GNOME Boxes
 just ssh              # root shell in the running VM
 ```
@@ -127,7 +126,7 @@ Images are named `<IMAGE_NAME>-<flavor>`, for example `lyd-bootc-arch-kde`.
   `just rechunk` (splits the image into small layers, so updates download less) and `just push`.
 - **On a disk**: `just install-image <file> <disk size in bytes> [flavor]` writes an image of the
   disk's exact size. Write it to the disk from a live USB with `dd`.
-- **Roll back the OS (all flavors: cachyos, deck, gnome, htpc, kde, server)**: bootc keeps the previous deployment as its rollback deployment; it does not need a separate Btrfs snapshot. The systemd-boot menu is shown for 5 seconds at startup so you can select the previous deployment. Or run `sudo bootc rollback` and reboot to make it the next deployment.
+- **Roll back the OS (all flavors: cachyos, deck, htpc, kde, server)**: bootc keeps the previous deployment as its rollback deployment; it does not need a separate Btrfs snapshot. The systemd-boot menu is shown for 5 seconds at startup so you can select the previous deployment. Or run `sudo bootc rollback` and reboot to make it the next deployment.
 - **Personal files**: bootc rollback leaves home directories unchanged. Back up personal files separately.
   On older installations, existing Snapper snapshots remain on disk. To permanently discard all home
   snapshots, first check that `sudo snapper list-configs` maps `home` to `/var/home` and review

@@ -48,7 +48,6 @@ flavors=()
         flavors+=("$flavor")
         case "$flavor" in
             kde) title="KDE Plasma" ;;
-            gnome) title="GNOME" ;;
             deck) title="Steam Deck (CachyOS Handheld)" ;;
             htpc) title="HTPC (Plasma Bigscreen)" ;;
             server) title="Server (headless)" ;;
