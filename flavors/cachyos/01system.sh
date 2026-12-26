@@ -19,6 +19,8 @@ pacman -S --noconfirm \
     linux-cachyos-lts \
     linux-cachyos-lts-headers \
     nvidia-580xx-dkms \
+    nvidia-580xx-utils \
+    fuse2 \
     lib32-nvidia-580xx-utils \
     nvidia-580xx-settings \
     nvidia-container-toolkit \
@@ -36,3 +38,22 @@ modinfo -k "$(ls /usr/lib/modules)" nvidia >/dev/null
 
 # Suspend and resume with the NVIDIA driver
 systemctl enable nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service
+
+# CUDA needs unified memory even when an AppImage bundles its own runtime.
+modinfo -k "$(ls /usr/lib/modules)" nvidia_uvm >/dev/null
+install -d /usr/lib/modules-load.d
+echo nvidia_uvm > /usr/lib/modules-load.d/cachyos-cuda.conf
+test -r /usr/lib/libcuda.so.1
+test -r /usr/lib/libfuse.so.2
+
+# CUDA 12.9 is the last toolkit series targeting Pascal. Install only the
+# shared runtime from NVIDIA's redistrib_12.9.1.json, never the driver stub.
+archive=cuda_cudart-linux-x86_64-12.9.79-archive
+tmp=$(mktemp -d)
+curl -fLsS --retry 3 "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/linux-x86_64/$archive.tar.xz" -o "$tmp/runtime.tar.xz"
+echo "1f6ad42d4f530b24bfa35894ccf6b7209d2354f59101fd62ec4a6192a184ce99  $tmp/runtime.tar.xz" | sha256sum -c -
+tar -xJf "$tmp/runtime.tar.xz" -C "$tmp" "$archive/lib/libcudart.so.12.9.79" "$archive/LICENSE"
+install -Dm644 "$tmp/$archive/lib/libcudart.so.12.9.79" /usr/lib/libcudart.so.12.9.79
+ln -s libcudart.so.12.9.79 /usr/lib/libcudart.so.12
+install -Dm644 "$tmp/$archive/LICENSE" /usr/share/licenses/cuda-cudart/LICENSE
+rm -rf "$tmp"
