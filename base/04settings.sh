@@ -41,3 +41,7 @@ location = "$REGISTRY"
 insecure = true
 EOF
 fi
+
+# Keep the vendor policy in /usr. Local admin policy overrides take priority.
+bash /ctx/cosign-policy.sh / /usr/share/containers/policy.json "$FLAVOR"
+rm -f /etc/containers/policy.json

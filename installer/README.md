@@ -58,8 +58,8 @@ The installed system updates (`bootc upgrade`) from the one picked. A new flavor
 itself on the next ISO build; give it a nicer name in `build.sh` (`kde` is shown as "KDE Plasma").
 
 The list comes from the folders, not from what's pushed. So right after you pick a system, the
-installer looks it up in its registry (`skopeo inspect`) and asks again if it isn't there or can't
-be reached, before anything is erased. A new flavor needs `just push <flavor>` (or a server timer)
+installer checks the manifest digest and Cosign signature before disk selection. It pulls
+that verified digest even if the tag moves. Update the ISO when the signing key changes. A new flavor needs `just push <flavor>` (or a server timer)
 for the home registry, and an entry in the workflow's `matrix` for GitHub. skopeo, not podman:
 podman's store isn't usable until the target disk is mounted.
 
@@ -87,8 +87,8 @@ could be made to unlock the disk for anyone who boots their own system.
 - **`--skip-finalize`.** bootc's last step remounts the target read-only, which fails ("mount point
   is busy") because the container bootc runs in is stored on the target, and the installer still
   writes to it afterwards. Instead the installer trims and unmounts at the end, which does the same.
-  On an encrypted disk the trim fails (LUKS doesn't pass discards through by default); that's
-  ignored.
+  TRIM times out after a minute. Encrypted installs ask before passing discards through
+  LUKS because they reveal unused blocks. The default keeps discards off.
 - **btrfs**: provides fs-verity for composefs.
 - **The hostname goes in the deployment's own `/etc`** (`/mnt/state/deploy/<id>/etc`), the one
   the system boots with. `/mnt/etc` is never used.

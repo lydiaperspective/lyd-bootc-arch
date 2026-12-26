@@ -58,6 +58,27 @@ until nm-online -q -t 30; do
     nmtui
 done
 
+# Give network time a chance to fix a stale RTC before HTTPS requests.
+for _ in {1..15}; do
+    [[ $(timedatectl show -p NTPSynchronized --value) == yes ]] && break
+    sleep 1
+done
+
+cp /etc/containers/installer-policy.json /etc/containers/policy.json
+# Check the exact manifest before disk selection. Podman checks it again on
+# pull. Leave the update target on the moving tag.
+verify_image() {
+    local digest
+    local -a flags=()
+    if [[ "$REGISTRY_INSECURE" == true && "$image" == "$REGISTRY/"* ]]; then
+        flags=(--allow-http-registry --allow-insecure-registry)
+    fi
+    digest=$(timeout 60 skopeo inspect --raw "docker://$image" | sha256sum | cut -d' ' -f1) || return 1
+    pinned="${image%:*}@sha256:$digest"
+    timeout 60 cosign verify --key "/usr/share/pki/containers/$IMAGE_NAME.pub" \
+        "${flags[@]}" "$pinned" >/dev/null
+}
+
 # --- Questions ---
 names=()
 for entry in "${IMAGES[@]}"; do names+=("${entry%%|*}"); done
@@ -73,11 +94,10 @@ while true; do
     [[ -n "${name:-}" ]] || exit 1
     image=${IMAGES[REPLY - 1]#*|}
     echo "Looking for $image ..."
-    if error=$(timeout 60 skopeo inspect --raw "docker://$image" 2>&1 >/dev/null); then
+    if verify_image; then
         break
     fi
-    printf '\nCould not find it. Is it pushed there, and can this computer reach it?\n%s\n\n' \
-        "$(tail -1 <<<"$error")"
+    echo "Cannot verify the image. Check network access and the publisher signature."
 done
 
 # Every disk big enough, except the USB stick this installer runs from
@@ -91,6 +111,9 @@ disks=()
 labels=()
 while read -r dev size type; do
     [[ "$type" == disk && "$dev" != /dev/zram* && "$dev" != "$boot_disk" ]] || continue
+    # Archiso may have copied to RAM and unmounted its boot device.
+    disk_labels=$(lsblk -nr -o LABEL "$dev") || continue
+    [[ "$disk_labels" != *INSTALLER_* ]] || continue
     ((size >= min_size)) || continue
     disks+=("$dev")
     labels+=("$(lsblk -dno NAME,SIZE,MODEL "$dev" | tr -s ' ')")
@@ -117,6 +140,7 @@ if [[ "$answer" == [yY]* ]]; then
         echo "Empty, or not the same twice. Try again."
     done
     unset pass2
+    read -rp "Enable SSD TRIM? This reveals which encrypted blocks are unused. [y/N] " trim
 fi
 
 echo
@@ -162,7 +186,9 @@ kargs=()
 if [[ -n "$pass" ]]; then
     # The passphrase goes on stdin, never on a command line
     printf '%s' "$pass" | cryptsetup luksFormat --batch-mode --type luks2 --key-file=- "$root_part"
-    printf '%s' "$pass" | cryptsetup open --key-file=- "$root_part" root
+    discard=()
+    [[ $trim != [yY] ]] || discard=(--allow-discards --persistent)
+    printf '%s' "$pass" | cryptsetup open "${discard[@]}" --key-file=- "$root_part" root
     luks_uuid=$(cryptsetup luksUUID "$root_part")
     root_dev=/dev/mapper/root
     # The initramfs unlocks it as /dev/mapper/root
@@ -186,7 +212,7 @@ mount --bind "$scratch/tmp" /var/tmp
 mount --bind "$scratch/containers" /var/lib/containers
 
 step "Downloading $image"
-podman pull "$image"
+podman pull "$pinned"
 
 step "Installing"
 efivars=()
@@ -199,7 +225,7 @@ fi
 podman run --rm --privileged --pid=host --network host --security-opt label=disable \
     -v /dev:/dev "${efivars[@]}" -v /var/lib/containers:/var/lib/containers \
     --mount type=bind,src=/mnt,dst=/target,bind-propagation=rslave \
-    "$image" bootc install to-filesystem --composefs-backend --bootloader systemd \
+    "$pinned" bootc install to-filesystem --composefs-backend --bootloader systemd \
     --target-imgref "$image" --skip-finalize "${kargs[@]}" /target
 
 step "Finishing"
@@ -223,9 +249,8 @@ umount /var/lib/containers /var/tmp
 rm -rf "$scratch/containers" "$scratch/tmp"
 umount "$scratch"
 rmdir "$scratch"
-# Give the downloaded image's space back to the SSD. Not on an encrypted disk: LUKS doesn't pass
-# discards through by default, so fstrim fails there (and that's fine)
-fstrim /mnt 2>/dev/null || true
+step "Trimming the filesystem (up to 60 seconds)"
+timeout -k 5 60 fstrim -v /mnt || echo "TRIM unavailable or timed out. Installation is complete."
 cleanup
 sync
 

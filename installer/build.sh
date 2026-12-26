@@ -10,7 +10,7 @@ set -a
 source /src/settings.env
 set +a
 
-pacman -Syu --noconfirm --needed archiso
+pacman -Syu --noconfirm --needed archiso jq containers-common
 
 # --- The profile, with the values from settings.env filled in ---
 profile=/profile
@@ -37,19 +37,22 @@ fi
 # installed system updates from the one picked.
 ghcr="ghcr.io/${GITHUB_REPO%%/*}"
 ghcr=${ghcr,,}
+flavors=()
 {
     printf 'IMAGE_NAME=%q\n' "$IMAGE_NAME"
+    printf 'REGISTRY_INSECURE=%q\nREGISTRY=%q\n' "$REGISTRY_INSECURE" "$REGISTRY"
     echo 'IMAGES=('
     for dir in /src/flavors/*/; do
         flavor=$(basename "$dir")
         [[ "$flavor" == template ]] && continue
+        flavors+=("$flavor")
         case "$flavor" in
             kde) title="KDE Plasma" ;;
             gnome) title="GNOME" ;;
             deck) title="Steam Deck (CachyOS Handheld)" ;;
             htpc) title="HTPC (Plasma Bigscreen)" ;;
             server) title="Server (headless)" ;;
-            cachyos) title="CachyOS KDE (FX-6300, GTX 10-series)" ;;
+            cachyos) title="CachyOS KDE (x86-64-v3, GTX 10-series)" ;;
             *) title=${flavor^} ;;
         esac
         image="$IMAGE_NAME-$flavor"
@@ -62,6 +65,13 @@ ghcr=${ghcr,,}
     echo ')'
 } > "$etc/installer.conf"
 cat "$etc/installer.conf"
+
+bash /src/cosign-policy.sh "$profile/airootfs" /etc/containers/installer-policy.json "${flavors[@]}"
+
+# Match the signature format used by the publication workflow.
+curl -fsSL --retry 3 https://github.com/sigstore/cosign/releases/download/v2.6.3/cosign-linux-amd64 -o /tmp/cosign
+echo '7c78a7f2efc00088bd788a758db6e0928e79f3e0eb83eb5d3c499ed98da4c4f4  /tmp/cosign' | sha256sum -c -
+install -Dm755 /tmp/cosign "$profile/airootfs/usr/local/bin/cosign"
 
 # --- The ISO ---
 rm -rf /out/work

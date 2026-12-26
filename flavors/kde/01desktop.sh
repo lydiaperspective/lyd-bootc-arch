@@ -4,6 +4,7 @@ set -ouex pipefail
 # Minimal Plasma, hand-picked: shell, settings, terminal, file manager
 pacman -S --noconfirm \
     plasma-desktop \
+    plasma-workspace-wallpapers \
     plasma-login-manager \
     systemsettings \
     konsole \

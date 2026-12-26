@@ -89,11 +89,20 @@ rechunk flavor=default_flavor tag=default_tag:
 push flavor=default_flavor tag=default_tag:
     #!/usr/bin/env bash
     set -euo pipefail
-    # bootc's composefs backend can only pull the OCI format
-    for push_tag in latest "$(date +%Y%m%d)"; do
-        podman push --tls-verify={{ if registry_insecure == "true" { "false" } else { "true" } }} --format oci \
-            "localhost/{{ image(flavor) }}:{{ tag }}" "{{ registry }}/{{ image(flavor) }}:$push_tag"
-    done
+    repo="{{ registry }}/{{ image(flavor) }}"
+    test -s cosign.key || { echo "Signing requires cosign.key" >&2; exit 1; }
+    digestfile=$(mktemp)
+    trap 'rm -f "$digestfile"' EXIT
+    tls={{ if registry_insecure == "true" { "false" } else { "true" } }}
+    podman push --tls-verify="$tls" --format oci --digestfile "$digestfile" \
+        "localhost/{{ image(flavor) }}:{{ tag }}" "$repo:$(date +%Y%m%d)"
+    ref="$repo@$(cat "$digestfile")"
+    flags=()
+    [[ "$tls" == true ]] || flags=(--allow-http-registry --allow-insecure-registry)
+    cosign sign -y --key cosign.key "${flags[@]}" "$ref"
+    cosign verify --key cosign.pub "${flags[@]}" "$ref" >/dev/null
+    skopeo copy --preserve-digests --src-tls-verify="$tls" --dest-tls-verify="$tls" \
+        "docker://$ref" "docker://$repo:latest"
 
 # Install the built image to bootable.img, for testing in a VM
 [group('Virtual Machine')]

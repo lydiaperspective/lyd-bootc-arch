@@ -65,3 +65,4 @@ pacman -S --noconfirm \
 if [[ "$FLAVOR" != server ]]; then
     pacman -S --noconfirm mangohud lib32-mangohud
 fi
+bash /ctx/apps/makepkg.sh https://github.com/sleepyoh/bootfetch packaging/arch

@@ -11,8 +11,7 @@ pacman -S --noconfirm \
     steam \
     telegram-desktop \
     code \
-    mission-center \
-    distrobox
+    mission-center
 
 # Needed by my own apps, below
 # blacksail, Cryo Shade and drydock. Also brings the Qt that Stresser is built with:

@@ -35,6 +35,7 @@ pacman -S --noconfirm --needed \
     kscreen \
     kwallet-pam \
     plasma-desktop \
+    plasma-workspace-wallpapers \
     plasma-keyboard \
     plasma-nm \
     plasma-pa \

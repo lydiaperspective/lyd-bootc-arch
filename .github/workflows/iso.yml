@@ -9,12 +9,16 @@ on:
       - 'installer/**'
       - 'flavors/**'
       - 'settings.env'
+      - 'cosign.pub'
+      - 'cosign-policy.sh'
       - '.github/workflows/iso.yml'
   pull_request:
     paths:
       - 'installer/**'
       - 'flavors/**'
       - 'settings.env'
+      - 'cosign.pub'
+      - 'cosign-policy.sh'
       - '.github/workflows/iso.yml'
   workflow_dispatch:
 
