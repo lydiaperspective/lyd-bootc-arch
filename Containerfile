@@ -32,6 +32,7 @@ RUN --mount=type=cache,id=lyd-bootc,sharing=locked,dst=/cache \
         git clone --depth 1 --branch "$tag" https://github.com/bootc-dev/bootc.git /build/bootc && \
         make -C /build/bootc bin install install-ostree-hooks DESTDIR=/cache/new \
             CARGO_OPTIONS="--no-default-features --features install-to-disk" && \
+        rm -rf "/cache/$tag" && \
         mv /cache/new "/cache/$tag"; \
     fi && \
     cp -a "/cache/$tag" /output

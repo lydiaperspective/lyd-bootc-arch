@@ -7,7 +7,7 @@ policy=$2
 shift 2
 (($#)) || { echo "cosign-policy.sh: no flavors given" >&2; exit 1; }
 
-# The public key, next to this script in the repo
+# The public key ships alongside this script.
 keypath=/usr/share/pki/containers/$IMAGE_NAME.pub
 install -Dm644 "$(dirname "$(realpath "$0")")/cosign.pub" "$root$keypath"
 

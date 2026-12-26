@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euxo pipefail
 
-# Not an app: builds and installs a package from a PKGBUILD in a git repo (fetched fresh every
+# Builds and installs a package from a PKGBUILD in a git repo (fetched fresh every
 # build), for the app scripts that build one. pacman owns the files and installs its dependencies.
 #
 #   bash /ctx/apps/makepkg.sh <git repo> <folder of the PKGBUILD in it> [makepkg options]
@@ -12,7 +12,6 @@ shift 2
 # makepkg refuses to run as root: use a temporary system user that may only run pacman
 useradd -r -m -d /tmp/makepkg builder
 echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/90-builder
-
 
 cd /tmp/makepkg
 sudo -u builder git clone --depth 1 "$repo" repo

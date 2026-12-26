@@ -226,7 +226,7 @@ podman run --rm --privileged --pid=host --network host --security-opt label=disa
     -v /dev:/dev "${efivars[@]}" -v /var/lib/containers:/var/lib/containers \
     --mount type=bind,src=/mnt,dst=/target,bind-propagation=rslave \
     "$pinned" bootc install to-filesystem --composefs-backend --bootloader systemd \
-    --enforce-container-sigpolicy --target-imgref "$image" --skip-finalize "${kargs[@]}" /target
+    --target-imgref "$image" --skip-finalize "${kargs[@]}" /target
 
 step "Finishing"
 entries=(/mnt/boot/efi/loader/entries/*.conf /mnt/boot/loader/entries/*.conf)
