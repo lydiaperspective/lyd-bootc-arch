@@ -5,10 +5,10 @@ set -euo pipefail
 # supplies NVML. liquidctl adds support for compatible USB pumps and hubs.
 pacman -S --needed --noconfirm coolercontrol coolercontrold lm_sensors liquidctl
 
-# Load the Intel CPU sensor before the daemon enumerates hwmon devices.
-# Board-specific Super I/O drivers belong in /etc/modules-load.d after detection.
+# Load Intel CPU and MSI B250M PRO-VD (NCT6795D) sensors before CoolerControl starts.
 install -Dm644 /dev/stdin /usr/lib/modules-load.d/cachyos-sensors.conf <<'MODULES'
 coretemp
+nct6775
 MODULES
 
 # Keep the separate fancontrol daemon off so only one program writes fan speeds.
