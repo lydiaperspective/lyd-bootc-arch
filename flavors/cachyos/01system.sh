@@ -57,3 +57,22 @@ install -Dm644 "$tmp/$archive/lib/libcudart.so.12.9.79" /usr/lib/libcudart.so.12
 ln -s libcudart.so.12.9.79 /usr/lib/libcudart.so.12
 install -Dm644 "$tmp/$archive/LICENSE" /usr/share/licenses/cuda-cudart/LICENSE
 rm -rf "$tmp"
+
+# Autochart's Linux ONNX Runtime provider needs CUDA 12 and cuDNN 9.
+# NVIDIA's wheels contain redistributable shared objects without static archives.
+# Keep the Pascal-compatible versions and hashes together in cuda-libs.lock.
+while read -r digest url; do
+    tmp=$(mktemp -d)
+    curl -fsSL --retry 3 "$url" -o "$tmp/lib.whl"
+    echo "$digest  $tmp/lib.whl" | sha256sum -c -
+    unzip -qj "$tmp/lib.whl" 'nvidia/*/lib/*.so.*' '*.dist-info/*License.txt' -d "$tmp"
+    name=${url##*/}
+    install -Dm644 "$tmp/License.txt" "/usr/share/licenses/${name%%-*}/License.txt"
+    install -m644 "$tmp"/*.so.* /usr/lib/
+    rm -rf "$tmp"
+done < /ctx/flavor/cuda-libs.lock
+
+for lib in libcublas.so.12 libcublasLt.so.12 libcufft.so.11 libcurand.so.10 \
+    libnvrtc.so.12 libnvJitLink.so.12 libcudnn.so.9 libcudnn_ops.so.9; do
+    test -r "/usr/lib/$lib"
+done

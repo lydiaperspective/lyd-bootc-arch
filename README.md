@@ -13,9 +13,9 @@ One base, several flavors. Each flavor adds its own desktop and apps:
 - `gnome`: minimal, hand-picked GNOME with GDM, plus Dash to Dock and Blur My Shell
 - `cachyos`: CachyOS's KDE setup with its LTS kernel and the NVIDIA 580 driver, for an x86-64-v3 CPU
   and a GTX 1060. Needs UEFI boot.
-  Includes FUSE 2 and the CUDA 12.9 shared runtime for AppImages. Use builds supporting
-  Pascal (GTX 1060, compute capability 6.1). Apps needing cuBLAS or cuDNN must supply
-  compatible libraries. The development toolkit is omitted.
+  Includes FUSE 2, CUDA 12.9 runtime libraries and cuDNN 9.10.2 for Autochart on Linux.
+  Select CUDA in Autochart and check the generation log for CPU fallback. Applications
+  must support Pascal (compute capability 6.1). The development toolkit is omitted.
 - `deck`: CachyOS Handheld for the Steam Deck: boots into Game Mode, with Plasma as Desktop Mode.
   Installing replaces SteamOS, and needs a USB keyboard
 - `server`: headless, with Cockpit, firewalld, Podman Compose and a Cockpit Image Updates page
