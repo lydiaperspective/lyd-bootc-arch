@@ -83,6 +83,13 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
 - `lyd setup sunshine` (CachyOS flavor): enables Sunshine's user service and opens its required
   TCP/UDP ports in UFW. Sunshine is installed in the image; open `https://localhost:47990` to
   complete its first-time setup.
+  Run the command again after upgrading to add **Virtual Monitor** and **Steam (Virtual Monitor)**
+  to the default Sunshine apps.json. Existing entries are preserved. Select KWin Screencast
+  with automatic output in Sunshine and restart the service when idle. Use Plasma Wayland
+  with one active physical screen. Run `sunshine-vmon test` for a ten-second test.
+  The virtual display uses the client resolution and tries to match its refresh rate.
+  Choose Quit App in Moonlight to restore the physical screen. Disconnecting alone can
+  leave the session running. For manual recovery run `sunshine-vmon stop` as the desktop user.
 - `lyd setup tailscale ssh`: enables Tailscale SSH after the machine has joined your tailnet. On
   the server flavor, it also assigns `tailscale0` to a dedicated Firewalld zone, allows SSH there,
   and removes SSH from the public zone. Your tailnet policy must permit SSH access.
