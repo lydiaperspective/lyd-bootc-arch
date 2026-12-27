@@ -31,6 +31,21 @@ as_root ufw allow 47998:48000/udp comment "Sunshine game streaming"
 as_root ufw allow 48002/udp comment "Sunshine game streaming"
 as_root ufw allow 48010/udp comment "Sunshine game streaming"
 
+# Limit mDNS to the active Ethernet/Wi-Fi uplinks. Ignore VPN routes.
+as_root systemctl start avahi-daemon.service
+lan_devices=$(ip -4 route show table main default | awk '
+    { for (i = 1; i < NF; i++)
+        if ($i == "dev" && $(i+1) ~ /^(en|eth|wl)/) print $(i+1)
+    }' | sort -u)
+if [[ -n "$lan_devices" ]]; then
+    while IFS= read -r device; do
+        as_root ufw allow in on "$device" proto udp to 224.0.0.251 port 5353 comment "mDNS discovery"
+        ip -brief -4 address show dev "$device"
+    done <<< "$lan_devices"
+else
+    echo "No default Ethernet or Wi-Fi route found. Rerun setup on your LAN for mDNS." >&2
+fi
+
 systemctl --user enable --now sunshine.service
 
 echo "Sunshine is enabled for your user."

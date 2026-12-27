@@ -82,7 +82,9 @@ Every image has `lyd`, for custom tools (`system_files/usr/bin/lyd`). Run `lyd` 
   system through NetworkManager, replacing the DNS servers from DHCP. Run it again to change them.
 - `lyd setup sunshine` (CachyOS flavor): enables Sunshine's user service and opens its required
   TCP/UDP ports in UFW. Sunshine is installed in the image; open `https://localhost:47990` to
-  complete its first-time setup.
+  complete its first-time setup. Setup starts Avahi and allows IPv4 mDNS multicast on
+  default-route Ethernet and Wi-Fi interfaces (en*, eth*, wl*). Rerun setup after switching
+  interfaces. If Moonlight discovery fails, use Add PC with the LAN address shown by setup.
   Run the command again after upgrading to add **Virtual Monitor** and **Steam (Virtual Monitor)**
   to the default Sunshine apps.json. Existing entries are preserved. Select KWin Screencast
   with automatic output in Sunshine and restart the service when idle. Use Plasma Wayland
