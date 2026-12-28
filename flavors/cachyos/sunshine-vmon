@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Plasma Wayland, one physical screen. Run as the logged-in desktop user."""
+
+import os, sys, time, json, subprocess, secrets, fcntl, shutil
+from pathlib import Path
+
+unit = "sunshine-vmon.service"
+virtual = "Virtual-sunshine-vmon"
+runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+state = runtime / "sunshine-vmon.json"
+
+
+def run(*args):
+    subprocess.run(args, check=True, timeout=12)
+
+
+def screens():
+    data = subprocess.check_output(["kscreen-doctor", "--json"], timeout=6)
+    return {o["name"]: o for o in json.loads(data)["outputs"]}
+
+
+def wait_for(predicate):
+    for _ in range(40):
+        outputs = screens()
+        if predicate(outputs):
+            return outputs
+        time.sleep(0.25)
+    raise RuntimeError("Display change timed out. Check journalctl --user -u " + unit)
+
+
+def change(*ops):
+    run("kscreen-doctor", *["output." + op for op in ops])
+
+
+def enabled(outputs, name):
+    return outputs.get(name, {}).get("enabled", False)
+
+
+def stop():
+    if not state.exists():
+        return
+    main = json.loads(state.read_text())
+    if not enabled(screens(), main):
+        change(main + ".enable")
+    wait_for(lambda s: enabled(s, main))
+    if subprocess.call(["systemctl", "--user", "is-active", "--quiet", unit]) == 0:
+        run("systemctl", "--user", "stop", unit)
+    wait_for(lambda s: virtual not in s and enabled(s, main))
+    state.unlink()
+
+
+def start():
+    for cmd in ("krfb-virtualmonitor", "kscreen-doctor", "systemd-run", "systemctl"):
+        if not shutil.which(cmd):
+            raise RuntimeError("Missing " + cmd)
+    if not os.getenv("WAYLAND_DISPLAY"):
+        raise RuntimeError("Run from the Plasma Wayland session")
+    w, h = [
+        int(os.getenv("SUNSHINE_CLIENT_" + k, d))
+        for k, d in (("WIDTH", "1920"), ("HEIGHT", "1080"))
+    ]
+    fps = float(os.getenv("SUNSHINE_CLIENT_FPS", "60"))
+    if min(w, h) < 1 or not 1 <= fps <= 1000:
+        raise ValueError("Invalid client mode")
+    s = screens()
+    active = [n for n in s if enabled(s, n)]
+    if (
+        state.exists()
+        or virtual in s
+        or len(active) != 1
+        or active[0].startswith("Virtual-")
+    ):
+        raise RuntimeError(
+            "Need one active physical display and no pending session. Use stop for recovery."
+        )
+    main = active[0]
+    state.write_text(json.dumps(main))
+    try:
+        run(
+            "systemd-run",
+            "--user",
+            "--collect",
+            "--unit=" + unit,
+            "-p",
+            "PrivateNetwork=yes",
+            "--setenv=QT_QPA_PLATFORM=wayland",
+            "--setenv=WAYLAND_DISPLAY=" + os.environ["WAYLAND_DISPLAY"],
+            shutil.which("krfb-virtualmonitor"),
+            "--name",
+            "sunshine-vmon",
+            "--resolution",
+            f"{w}x{h}",
+            "--password",
+            secrets.token_hex(12),
+            "--port",
+            "5905",
+        )
+        out = wait_for(lambda s: virtual in s)[virtual]
+        if not out["enabled"]:
+            change(virtual + ".enable")
+        out = wait_for(lambda s: enabled(s, virtual))[virtual]
+
+        def modes(o):
+            return [
+                m
+                for m in o["modes"]
+                if m["size"]["width"] == w and m["size"]["height"] == h
+            ]
+
+        def match(o):
+            return next(
+                (m for m in modes(o) if abs(m["refreshRate"] - fps) < 0.15), None
+            )
+
+        if not match(out):
+            try:
+                change(f"{virtual}.addCustomMode.{w}.{h}.{round(fps*1000)}.full")
+                time.sleep(0.6)
+            except subprocess.CalledProcessError:
+                pass
+            out = screens()[virtual]
+        mode = match(out)
+        if not mode:
+            print("Using available refresh rate", file=sys.stderr)
+            mode = min(modes(out), key=lambda m: abs(m["refreshRate"] - fps))
+        change(virtual + ".mode." + str(mode["id"]), virtual + ".scale.1")
+
+        def ready(s):
+            return enabled(s, virtual) and any(
+                str(m["id"]) == str(s[virtual]["currentModeId"])
+                for m in modes(s[virtual])
+            )
+
+        wait_for(ready)
+        change(main + ".disable", virtual + ".position.0,0")
+        wait_for(lambda s: ready(s) and not enabled(s, main))
+        print(f"{virtual}: {w}x{h} at {mode['refreshRate']} Hz", flush=True)
+    except BaseException:
+        stop()
+        raise
+
+
+if __name__ == "__main__":
+    lock = (runtime / "sunshine-vmon.lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    action = sys.argv[1:]
+    if action == ["stop"]:
+        stop()
+    elif action == ["start"]:
+        start()
+    elif action == ["test"]:
+        start()
+        try:
+            time.sleep(10)
+        finally:
+            stop()
+    else:
+        sys.exit("Usage: sunshine-vmon start|stop|test")

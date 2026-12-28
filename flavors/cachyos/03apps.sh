@@ -10,10 +10,15 @@ pacman -S --noconfirm --needed \
     gamescope \
     pyside6 \
     sunshine \
+    krfb \
+    libkscreen \
+    python \
     opencode
 
 # Sunshine is installed in the image; `lyd setup sunshine` enables its user service and firewall.
 install -Dm755 /ctx/flavor/setup-sunshine /usr/libexec/lyd/setup-sunshine
+install -Dm755 /ctx/flavor/sunshine-vmon /usr/bin/sunshine-vmon
+install -Dm644 /ctx/flavor/sunshine-cleanup.conf /usr/lib/systemd/user/sunshine.service.d/lyd-vmon.conf
 
 # Install this flavor's Flatpak manifest; the first-boot service installs it.
 install -Dm644 /ctx/flavor/flatpaks.txt /usr/share/lyd/flatpaks

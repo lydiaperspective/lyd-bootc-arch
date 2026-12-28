@@ -31,7 +31,64 @@ as_root ufw allow 47998:48000/udp comment "Sunshine game streaming"
 as_root ufw allow 48002/udp comment "Sunshine game streaming"
 as_root ufw allow 48010/udp comment "Sunshine game streaming"
 
+# Limit mDNS to the active Ethernet/Wi-Fi uplinks. Ignore VPN routes.
+as_root systemctl start avahi-daemon.service
+lan_devices=$(ip -4 route show table main default | awk '
+    { for (i = 1; i < NF; i++)
+        if ($i == "dev" && $(i+1) ~ /^(en|eth|wl)/) print $(i+1)
+    }' | sort -u)
+if [[ -n "$lan_devices" ]]; then
+    while IFS= read -r device; do
+        as_root ufw allow in on "$device" proto udp to 224.0.0.251 port 5353 comment "mDNS discovery"
+        ip -brief -4 address show dev "$device"
+    done <<< "$lan_devices"
+else
+    echo "No default Ethernet or Wi-Fi route found. Rerun setup on your LAN for mDNS." >&2
+fi
+
 systemctl --user enable --now sunshine.service
 
 echo "Sunshine is enabled for your user."
 echo "Open https://localhost:47990 to complete Sunshine's first-time setup."
+
+# Let Sunshine populate its stock apps on first launch.
+apps="${XDG_CONFIG_HOME:-$HOME/.config}/sunshine/apps.json"
+for attempt in {1..50}; do
+    [[ -s "$apps" ]] && break
+    sleep 0.1
+done
+if [[ ! -s "$apps" ]]; then
+    echo "Missing $apps. Check sunshine.service and rerun lyd setup sunshine." >&2
+    exit 1
+fi
+
+python3 - "$apps" <<'PY'
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+path = Path(sys.argv[1]).resolve()
+data = json.loads(path.read_text())
+apps = data["apps"]
+hook = {"do": "/usr/bin/sunshine-vmon start", "undo": "/usr/bin/sunshine-vmon stop"}
+entries = [
+    {"name": "Virtual Monitor", "image-path": "desktop.png", "prep-cmd": [hook]},
+    {
+        "name": "Steam (Virtual Monitor)",
+        "image-path": "steam.png",
+        "detached": ["setsid steam steam://open/bigpicture"],
+        "prep-cmd": [hook, {"do": "", "undo": "setsid steam steam://close/bigpicture"}],
+    },
+]
+names = {app.get("name") for app in apps}
+new = [app for app in entries if app["name"] not in names]
+if new:
+    apps.extend(new)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as tmp:
+        json.dump(data, tmp, indent=2)
+        tmp.write("\n")
+    Path(tmp.name).replace(path)
+    print("Virtual monitor apps added. Restart Sunshine when idle with systemctl --user restart sunshine.service")
+PY
+echo "For virtual monitors, select KWin Screencast and automatic output in Sunshine."
