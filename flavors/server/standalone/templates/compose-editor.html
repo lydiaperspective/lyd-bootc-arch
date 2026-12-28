@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>New Compose project</h1>
+<p><a href="{{ url_for('projects') }}">Back to Compose projects</a></p>
+<form method="post" class="panel fields editor">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="mode" value="{{ mode }}">
+  {% if casaos_origin %}
+    <input type="hidden" name="casaos_slug" value="{{ casaos_origin.slug }}">
+    <input type="hidden" name="casaos_title" value="{{ casaos_origin.title }}">
+    <input type="hidden" name="casaos_url" value="{{ casaos_origin.url }}">
+    <input type="hidden" name="casaos_revision" value="{{ casaos_origin.revision }}">
+    <input type="hidden" name="casaos_description" value="{{ casaos.description }}">
+    <input type="hidden" name="casaos_category" value="{{ casaos.category }}">
+    <section class="notice">
+      <h2>Imported from CasaOS / ZimaOS App Store</h2>
+      <p>{{ casaos.name }} · {{ casaos.category }} · {{ casaos_origin.slug }}</p>
+      {% if casaos.description %}<p>{{ casaos.description }}</p>{% endif %}
+      <p>Source <code>{{ casaos_origin.url }}</code>, pinned to {{ casaos_origin.revision[:12] }}. Review the YAML and every requested device, host-network, privilege, port, and filesystem access.</p>
+    </section>
+  {% endif %}
+  <label>Project name <input name="name" placeholder="media-server" value="{{ fields.get('name', '') }}"
+    pattern="[a-z0-9][a-z0-9_\-]{0,62}" maxlength="63" required></label>
+  <fieldset{% if mode == 'manual' %} hidden{% endif %}>
+    <legend>Container</legend>
+    <label>Image <input name="image" placeholder="docker.io/library/nginx:alpine" value="{{ fields.get('image', '') }}"></label>
+    <label>Restart policy
+      <select name="restart">
+        <option value="">Default</option>
+        {% for restart in ('unless-stopped', 'on-failure', 'always') %}
+          <option{% if fields.get('restart') == restart %} selected{% endif %}>{{ restart }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </fieldset>
+  <fieldset{% if mode == 'manual' %} hidden{% endif %}>
+    <legend>Networking</legend>
+    <label>Published ports (one per line)
+      <textarea name="ports" rows="3" placeholder="127.0.0.1:8080:80/tcp">{{ fields.get('ports', '') }}</textarea>
+    </label>
+    <p>Use a loopback bind for local-only access.</p>
+  </fieldset>
+  <fieldset{% if mode == 'manual' %} hidden{% endif %}>
+    <legend>Storage and environment</legend>
+    <label>Mounts (one per line)
+      <textarea name="volumes" rows="3" placeholder="/var/lydsrv/Config/media-server:/config">{{ fields.get('volumes', '') }}</textarea>
+    </label>
+    <p>Use <code>/var/lydsrv/Config</code> for service configuration and <code>/var/lydsrv/Storage</code> for bulk data.</p>
+    <label>Container environment (one per line)
+      <textarea name="environment" rows="3" placeholder="TZ=UTC">{{ fields.get('environment', '') }}</textarea>
+    </label>
+  </fieldset>
+  <label{% if mode == 'guided' %} hidden{% endif %}>Manual compose.yml
+    <textarea name="source" rows="16" spellcheck="false">{{ fields.get('source', '') }}</textarea>
+  </label>
+  {% if mode == 'guided' %}
+    <button name="action" value="manual" formnovalidate>Switch to manual YAML</button>
+  {% else %}
+    <p>Use YAML for multiple services or settings not covered by the guided fields. The two drafts are kept separate.</p>
+    <button name="action" value="guided" formnovalidate>Switch to guided setup</button>
+  {% endif %}
+  <label>Optional project .env
+    <textarea name="env" rows="3" spellcheck="false" placeholder="VARIABLE=value">{{ fields.get('env', '') }}</textarea>
+  </label>
+  <div class="actions">
+    <button name="action" value="save">Save project</button>
+    <button name="action" value="preview" formnovalidate>Review published ports</button>
+  </div>
+</form>
+{% if preview is not none %}
+  <section class="panel">
+    <h2>Published host ports</h2>
+    {% with ports=preview %}{% include "published-ports.html" %}{% endwith %}
+  </section>
+{% endif %}
+{% endblock %}

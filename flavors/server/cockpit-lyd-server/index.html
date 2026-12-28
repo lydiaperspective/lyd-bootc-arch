@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyd Server Manager</title>
+  <link rel="stylesheet" href="../base1/cockpit.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="../base1/cockpit.js"></script>
+  <script src="index.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Server Manager navigation">
+      <div class="brand"><span class="brand-mark">L</span><span><strong>Lyd</strong><small>SERVER MANAGER</small></span></div>
+      <nav id="navigation">
+        <a href="#overview" data-page="overview" class="active"><span>◫</span>Overview</a>
+        <div class="nav-label">APPLICATIONS</div>
+        <a href="#applications" data-page="applications"><span>▦</span>All Applications</a>
+        <a href="#add-application" data-page="add-application"><span>＋</span>Add Application</a>
+        <div class="nav-label">NETWORKING</div>
+        <a href="#ports" data-page="ports"><span>⇄</span>Ports</a>
+        <a href="#firewall" data-page="firewall"><span>⬡</span>Firewall</a>
+        <a href="#network" data-page="network"><span>⌘</span>Network</a>
+        <a href="#tailscale" data-page="tailscale"><span>⌁</span>Tailscale</a>
+        <div class="nav-label">DEPLOYMENT</div>
+        <a href="#containers" data-page="containers"><span>▣</span>Containers</a>
+        <a href="#compose" data-page="compose"><span>▤</span>Compose Projects</a>
+        <a href="#quadlets" data-page="quadlets"><span>▧</span>Quadlets</a>
+        <div class="nav-label">SYSTEM</div>
+        <a href="#storage" data-page="storage"><span>▱</span>Lyd Storage</a>
+        <a href="#host-tools" data-page="host-tools"><span>▥</span>Host Tools</a>
+        <a href="#activity" data-page="activity"><span>◷</span>Activity</a>
+        <a href="#settings" data-page="settings"><span>⚙</span>Settings</a>
+      </nav>
+      <div class="sidebar-foot"><span class="pulse"></span><span id="host-label">Connected to this host</span></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div class="mobile-brand">LYD <span>/ SERVER MANAGER</span></div><div class="top-actions"><span id="last-updated" class="muted"></span><button id="refresh" class="button secondary">↻ <span>Refresh</span></button></div></header>
+      <section id="notice" class="notice" role="status" hidden></section>
+      <section id="page-content" aria-live="polite"></section>
+      <footer>Live configuration from Firewalld, NetworkManager, Tailscale and rootless Podman. A listening port does not by itself mean it is reachable.</footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{% if ports %}
+  <ul>{% for port in ports %}<li>{{ port.port }}/{{ port.protocol }}</li>{% endfor %}</ul>
+{% else %}
+  <p>No literal host port mappings were found. Variable-based and ranged mappings require manual review.</p>
+{% endif %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Lyd storage</h1>
+<section class="panel">
+  <p>Review the standardized paths and their current locations.</p>
+  {% if can_setup_storage %}<a href="{{ url_for('setup') }}">Open optional storage setup</a>{% endif %}
+  <table>
+    <thead><tr><th scope="col">Standard path</th><th scope="col">Current location</th></tr></thead>
+    <tbody>{% for path, target in paths %}<tr><td>{{ path }}</td><td>{{ target }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

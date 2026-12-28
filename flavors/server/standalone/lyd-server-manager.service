@@ -1,0 +1,20 @@
+[Unit]
+Description=Standalone Lyd Server Manager
+After=lyd-setup-storage.service network-online.target firewalld.service
+Wants=lyd-setup-storage.service network-online.target
+
+[Service]
+Type=exec
+StateDirectory=lyd-server-manager
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+WorkingDirectory=/usr/lib/lyd/server-manager
+ExecStartPre=/usr/bin/bash /usr/lib/lyd/server-manager/create-tls
+ExecStart=/usr/bin/gunicorn --bind 0.0.0.0:9444 --workers 1 --threads 4 --timeout 120 --no-control-socket \
+    --certfile /var/lib/lyd-server-manager/localhost.crt \
+    --keyfile /var/lib/lyd-server-manager/localhost.key app:app
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

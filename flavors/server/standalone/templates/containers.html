@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Rootless containers</h1>
+<section class="panel">
+  <p>Containers belonging to your signed-in account. <a href="{{ url_for('projects') }}">Manage Compose projects</a>.</p>
+  {% if containers %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th></tr></thead>
+        <tbody>{% for container in containers %}
+          <tr><td>{{ container.Names | join(', ') }}</td><td>{{ container.Image }}</td><td>{{ container.Status or container.State }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+  {% else %}<p>No rootless containers listed.</p>{% endif %}
+</section>
+{% endblock %}

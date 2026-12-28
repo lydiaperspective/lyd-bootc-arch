@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>CasaOS / ZimaOS App Store</h1>
+<p>The official <a href="https://github.com/IceWhaleTech/CasaOS-AppStore">IceWhaleTech catalog</a> is available under Apache-2.0. Templates are third-party deployments: review the generated Compose YAML before saving or starting.</p>
+<form method="get" class="actions">
+  <label>Search app names <input name="q" value="{{ query }}" maxlength="100"></label>
+  <button type="submit">Search</button>
+</form>
+<section class="panel">
+  {% if catalog_error %}
+    <p class="notice error">{{ catalog_error }}</p>
+  {% elif apps %}
+    <p>{{ count }} matching app names. Selecting one fetches its pinned Compose definition for review; it is not installed automatically.</p>
+    <div class="catalog-grid">
+      {% for app in apps %}
+        <article class="catalog-card">
+          <h2>{{ app.replace('-', ' ').replace('_', ' ').replace('.', ' ') | title }}</h2>
+          <p>{{ app }}</p>
+          <a class="button-link" href="{{ url_for('catalog_detail', slug=app, revision=revision) }}">Review template</a>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p>No app names match. Try a shorter search.</p>
+  {% endif %}
+</section>
+{% endblock %}

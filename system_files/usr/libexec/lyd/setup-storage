@@ -35,10 +35,15 @@ fi
 
 uid="$(id -u "$admin")"
 gid="$(id -g "$admin")"
-install -d -o "$uid" -g "$gid" -m 2775 \
-  /var/lydsrv /var/lydsrv/Media /var/lydsrv/Pictures /var/lydsrv/Backups \
-  /var/lydsrv/Storage /var/lydsrv/Config /var/lydsrv/Fileshare /var/lydsrv/Mnt /var/lydsrv/Pods
-chown "$uid:$gid" /var/lydsrv /var/lydsrv/Media /var/lydsrv/Pictures /var/lydsrv/Backups /var/lydsrv/Storage /var/lydsrv/Config /var/lydsrv/Fileshare /var/lydsrv/Mnt /var/lydsrv/Pods
-chmod 2775 /var/lydsrv /var/lydsrv/Media /var/lydsrv/Pictures /var/lydsrv/Backups /var/lydsrv/Storage /var/lydsrv/Config /var/lydsrv/Fileshare /var/lydsrv/Mnt /var/lydsrv/Pods
+if [[ -L /var/lydsrv || -L /var/lydsrv/Mnt ]]; then
+  echo "Lyd storage and its mount root must be real directories." >&2
+  exit 1
+fi
+install -d -o "$uid" -g "$gid" -m 2775 /var/lydsrv /var/lydsrv/Mnt
+for path in /var/lydsrv/{Media,Pictures,Backups,Storage,Config,Fileshare,Pods}; do
+  # On boot a linked data disk may still be unavailable. Preserve the link
+  # and do not apply ownership or mode changes to the contents of that disk.
+  [[ -L "$path" ]] || install -d -o "$uid" -g "$gid" -m 2775 "$path"
+done
 
 echo "Lyd shared storage initialized for administrator '$admin' (UID $uid)."

@@ -9,7 +9,12 @@ die() { printf 'lyd: %s\n' "$*" >&2; exit 1; }
 as_root() {
     if (( EUID == 0 )); then "$@"; else sudo "$@"; fi
 }
-need_user() { (( EUID != 0 )) || die "Run lyd as your regular user, not with sudo."; }
+need_user() {
+    if (( EUID == 0 )) && [[ "${LYD_SERVER_MANAGER:-}" == 1 ]]; then
+        return
+    fi
+    (( EUID != 0 )) || die "Run lyd as your regular user, not with sudo."
+}
 need_command() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed on this image."; }
 valid_port() {
     [[ "$1" =~ ^[0-9]{1,5}$ ]] || return 1
@@ -33,7 +38,8 @@ save_record() {
     local file=$1 key1=$2 key2=$3 value=$4 tmp filtered
     tmp=$(mktemp); filtered=$(mktemp)
     if as_root test -f "$file"; then as_root cat "$file" > "$tmp"; fi
-    awk -F '\t' -v a="$key1" -v b="$key2" '$1 != a || $2 != b' "$tmp" > "$filtered"
+    awk -F '\t' -v a="$key1" -v b="$key2" \
+        '$1 != a || !($2 == b || (NF >= 4 && $2 "/" $3 == b))' "$tmp" > "$filtered"
     if [[ -n "$value" ]]; then printf '%s\t%s\t%s\n' "$key1" "$key2" "$value" >> "$filtered"; fi
     as_root install -D -m 0644 "$filtered" "$file"
     rm -f "$tmp" "$filtered"
@@ -114,7 +120,7 @@ firewall_list() {
         ports=$(as_root firewall-cmd --zone="$zone" --list-ports)
         services=$(as_root firewall-cmd --zone="$zone" --list-services)
         for item in $ports; do
-            description=$(as_root awk -F '\t' -v z="$zone" -v p="$item" '$1==z && $2==p {print $3; exit}' "$firewalld_state" 2>/dev/null || true)
+            description=$(as_root awk -F '\t' -v z="$zone" -v p="$item" '$1 == z && (($2 == p && NF == 3) || ($2 "/" $3 == p && NF >= 4)) { print (NF >= 4 ? $4 : $3); exit }' "$firewalld_state" 2>/dev/null || true)
             [[ -n "$description" ]] || description="(no description)"
             printf '%-12s %-14s %s\n' "$zone" "$item" "$description"
         done

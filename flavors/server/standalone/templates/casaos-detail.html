@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ item.name }}</h1>
+<p><a href="{{ url_for('catalog', q=item.slug) }}">Back to catalog results</a></p>
+<section class="panel">
+  <dl class="metadata">
+    <dt>Catalog ID</dt><dd>{{ item.slug }}</dd>
+    <dt>Category</dt><dd>{{ item.category }}</dd>
+    {% if item.repo %}<dt>Application repository</dt><dd>{{ item.repo }}</dd>{% endif %}
+    {% if item.website %}<dt>Website</dt><dd>{{ item.website }}</dd>{% endif %}
+  </dl>
+  {% if item.description %}<p class="description">{{ item.description }}</p>{% endif %}
+  <h2>Review notes</h2>
+  <ul>
+    <li>CasaOS paths under <code>/DATA</code> are mapped to the matching <code>/var/lydsrv</code> folders; AppData is placed under Config.</li>
+    <li>Fixed published ports are shown below. Variable-based ports may need manual edits.</li>
+    <li>The template is never started or exposed automatically. Review device access, host networking, privileges, images, mounts and environment variables before saving.</li>
+  </ul>
+  {% if item.warnings %}<div class="notice error"><ul>{% for warning in item.warnings %}<li>{{ warning }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if item.ports %}<h2>Literal published ports</h2><ul>{% for port in item.ports %}<li>{{ port.port }}/{{ port.protocol }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" action="{{ url_for('import_catalog_app') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="slug" value="{{ item.slug }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <button type="submit">Review and edit Compose YAML</button>
+  </form>
+</section>
+{% endblock %}
