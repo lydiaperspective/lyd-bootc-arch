@@ -87,6 +87,8 @@ pacman -S --noconfirm --needed \
     ttf-dejavu \
     ttf-liberation \
     ttf-meslo-nerd \
+    cockpit-storaged \
+    udisks2-btrfs \
     ufw \
     xdg-user-dirs \
     xdg-utils
